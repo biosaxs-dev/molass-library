@@ -110,6 +110,9 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   does not describe the data (SAMPLE3: the EGH curve gives up to 5.6 near q = 0.035, a free rank-1 fit 1.0-1.1).
 
 ### Fixed
+- **The EDM start estimators no longer print** (#429). `EdmEstimatorImpl.guess` and the legacy estimators under it wrote `guess_init_params: M2= ...` and `area ratio= ...`
+  to stdout for every component whenever they were called outside `upgrade()` (which already discards the legacy output, #398), for example
+  `create_model('EDM').optimize_decomposition(decomp)`. They now log at DEBUG. The lines from `molass_legacy` go away with the matching `molass_legacy` change (the next release); with an older `molass_legacy` they still appear.
 - **`plot_compact()` works for data without UV** (#428). It raised `AttributeError: 'tuple' object has no attribute 'uv_curve'` (`get_mapping()` returns the bare identity
   `(1, 0)` there), so the GUI's Naive View could not open XR-only data either. It now draws the XR elution (with `baseline=True` the baseline, the anomaly bands and
   the trimmed range) and the XR scattering at the peak. The UV panels are left out: `axes[1]`, `uv_ax`, `uv_curve`, `mp_curve` and `mapping` of the result are `None`.

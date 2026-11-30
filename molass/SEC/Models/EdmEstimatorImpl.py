@@ -2,6 +2,7 @@
 SEC.Models.EdmEstimatorImpl.py
 """
 import numpy as np
+import logging
 from scipy.optimize import minimize
 import matplotlib.pyplot as plt
 from molass_legacy.KekLib.BasicUtils import Struct
@@ -9,6 +10,7 @@ from molass_legacy.Models.ElutionModelUtils import compute_4moments
 from molass_legacy.Models.RateTheory.EDM import MIN_C_INJ as MIN_CINJ, MAX_C_INJ as MAX_CINJ, edm_impl
 from molass.SEC.Models.Simple import egh
 
+logger = logging.getLogger(__name__)
 save_reg_data_fh = None
 
 def guess(x, y, init_params=None, debug=False, debug_info=None):
@@ -58,7 +60,7 @@ def guess(x, y, init_params=None, debug=False, debug_info=None):
         y_i = edm_impl(x, *init_params)
         area_i = np.sum(y_i)
         ratio = area_i/area
-        print("area ratio=", ratio)
+        logger.debug("area ratio= %s", ratio)
 
     def objective(p):
         y_ = edm_impl(x, *p)
