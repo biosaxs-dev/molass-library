@@ -262,7 +262,10 @@ def second_direction_report(qv, M, E, frames=None):
         c_full = np.zeros(M.shape[1])
         c_full[fr] = c
         qh = (qv >= HYST_Q[0]) & (qv < HYST_Q[1])
-        hyst = _hysteresis(M, E, c_full, qh) / max(tail3, 1e-30)             # the noise scale (stated error too small or too large) divides out
+        # The noise scale (stated error too small or too large) divides out: the observed whitened noise variance tail3 against the one the stated error implies
+        # (mean of (E / e_row)^2 over the window, which is above 1 when E varies along the frames; molass-library#425)
+        expected = float(np.mean((E[np.ix_(qm, fr)] / w['e_row'][qm][:, None]) ** 2))
+        hyst = _hysteresis(M, E, c_full, qh) / max(tail3 / max(expected, 1e-30), 1e-30)
         time_side = {'closure_rho_min': rho, 'cef': cef, 'parity': parity, 'hysteresis': hyst}
         if not np.isfinite(parity):
             notes.append("parity is not available: the peak window is too short around the apex")

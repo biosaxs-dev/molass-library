@@ -132,3 +132,18 @@ def test_the_verdict_on_the_simulated_truths_and_in_the_text_molass_library_424(
     assert rb.verdict == 'baseline' and "Correct the baseline first" in rb.meaning
     from molass.LowRank import SecondDirection as S
     assert set(S.VERDICT_HEADLINES) == set(S.VERDICT_MEANINGS) == {'none', 'baseline', 'c2', 'unclear', 'not_c2'}
+
+@pytest.mark.fast
+def test_the_hysteresis_of_a_c2_term_is_near_one_also_when_the_error_varies_along_the_frames_and_the_noise_scale_is_off_molass_library_425():
+    # a stated error that varies along the frames (as the real ones do: larger where the intensity is larger) made the median-whitened noise
+    # estimate 1.3 times too large and the hysteresis 0.77 instead of 1
+    fr = interparticle_frames(A, hard_sphere_B(QV, A, 0.51, R), C, QV, ERR, noise_scale=0.0, seed=0, K=0.51, R_eff=R)
+    E = np.tile(ERR[:, None], (1, len(C))) * (0.6 + 0.8 * C)[None, :]
+    for scale in (1.0, 2.5):                                   # the stated error right, and 2.5 times too small
+        values = []
+        for seed in range(4):
+            M = fr.M + scale * E * np.random.default_rng(10 + seed).standard_normal(E.shape)
+            r = second_direction_report(QV, M, E)
+            assert r['verdict'] == 'c2'
+            values.append(r['time_side']['hysteresis'])
+        assert 0.85 < np.mean(values) < 1.15, (scale, values)

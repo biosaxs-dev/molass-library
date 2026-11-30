@@ -49,8 +49,7 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   parity and hysteresis are not used. On simulated truths (molass-researcher experiment 68: 80 truths x 20 seeds, noise x1, x2.5, x4) a c^2 truth is read `'c2'` in 97-100 % of the runs above the gate
   and never `'not_c2'`, and species with a shift, with equal Rg, with a width change and drift are never read `'c2'` (84-90 % `'not_c2'`, the rest `'unclear'`); the gate leaves 1 / 25 / 38 % of the c^2 runs
   unread at x1 / x2.5 / x4; a baseline ramp of 0.5 % of I0 reads `'baseline'`. On 243 local real data sets: none 154, baseline 2, c2 8, unclear 14, not_c2 65 (no ground truth). A monomer-dimer
-  equilibrium reads `'c2'`. The existing keys and numbers are unchanged; the reference range shown for the hysteresis of an interparticle effect (0.95-1.04) does not match the library's own values
-  on interparticle truths (0.72-0.85; the hysteresis is over-normalised by the noise estimate, #425); the verdict does not use it.
+  equilibrium reads `'c2'`. The existing keys and numbers are unchanged (apart from the hysteresis value, #425, fixed below); the verdict does not use it.
 - **Findings and impact of the rank-2 correction** (#423). `SoftBoundedInfo.findings()` and `BoundedLrfInfo.findings()` return `molass.LowRank.Findings.Finding` records
   (`code`, `text` = the library's own warning text, `plain` = a plain-language text, `region` = the part of the profile affected, `check` = a suggested check, `values`);
   `warnings_list()` and the `UserWarning` texts are unchanged (they are the `text` of the findings). `decomposition.rank2_report()` has per component `findings`
@@ -109,6 +108,16 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 - **`Decomposition.get_curve_fit_report()`** (#416): per q region the `s = sqrt(chi2/dof)` of the fit with the component curves
   against a free SVD fit of the same rank; `report.misfit_regions()` lists where the curves, not the stated error, are what
   does not describe the data (SAMPLE3: the EGH curve gives up to 5.6 near q = 0.035, a free rank-1 fit 1.0-1.1).
+
+### Fixed
+- **The hysteresis of `second_direction_report()` is no longer over-normalised** (#425). The report divided the hysteresis by the noise variance estimated from the
+  singular values beyond the third of the row-whitened window; each q row is whitened by its median error over the frames, so when the stated error varies along the frames
+  (as the real ones do) that estimate is above 1 even for a correct error (1.29 on the SAMPLE3 grid and error column), and the hysteresis of a pure c^2 term read 0.72-0.85
+  instead of about 1 (SAMPLE3: 0.69-0.72, now 0.99). It is now divided by the observed noise variance relative to the one the stated error implies
+  (`tail3 / mean((E / e_row)^2)`), so a correct error gives 1 and a wrong noise scale still divides out. On the simulated truths of molass-researcher experiment 68 the
+  values now agree with the displayed reference ranges (interparticle 0.95-1.06 at noise x1, x2.5 and x4; clean-peak drift 29; width-only species 1.26-1.7 at x1; the species
+  with a width change are still not separated from an interparticle effect by the hysteresis at x2.5). Only the `hysteresis` value changes; SNR2, the baseline flag, closure,
+  CEF, parity and the verdict do not use it.
 
 ## 1.3.0 (2026-11-18)
 
