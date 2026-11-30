@@ -344,6 +344,8 @@ def apply_bounded_lrf(qv, P_full, C_full, ranks, guinier_objects, warn=True):
         if Rg is None or Rg <= 0:
             continue
 
+        from molass.LowRank.LowRankInfo import check_component_curve
+        check_component_curve(C_full[k, :], k)
         j_peak = np.argmax(C_full[k, :])
         c1 = C_full[k, j_peak]
 

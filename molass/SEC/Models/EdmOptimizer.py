@@ -39,6 +39,33 @@ def _pins_tailing_b(kwargs):
         raise ValueError(f"tailing_b must be 'zero' or 'free', not {mode!r}")
     return mode == 'zero'
 
+COLLAPSE_FLOOR = 1e-3         # a component curve below this fraction of the data peak counts as zero
+COLLAPSE_RATIO = 0.05         # ... and so does one below this fraction of its EGH component's peak (collapsed: 0.00-0.03, the lowest of the healthy fits of 38 data sets: 0.08)
+COLLAPSE_RESIDUAL = 0.5       # curves with a relative residual above this explain less than 75 % of the data: no fit
+T0_RESTART_FACTORS = (0.9, 0.5, 0.0)    # shared t0 starts as fractions of the first EGH peak frame, tried when the default start collapses
+
+def _collapsed_arrays(cy_list, y, ref_heights=None):
+    """Whether the component curves (arrays) are collapsed: one is not finite, negligible against the data peak or (with ``ref_heights``, the peak heights
+    of the EGH components they replace) against its own EGH component, or together they explain too little."""
+    y = np.asarray(y, dtype=float)
+    ymax = float(np.max(np.abs(y)))
+    total = np.zeros_like(y)
+    for k, cy in enumerate(cy_list):
+        cy = np.asarray(cy, dtype=float)
+        if not np.all(np.isfinite(cy)):
+            return True
+        peak = float(np.max(np.abs(cy)))
+        if peak < COLLAPSE_FLOOR * ymax or (ref_heights is not None and peak < COLLAPSE_RATIO * float(ref_heights[k])):
+            return True
+        total = total + cy
+    return float(np.linalg.norm(total - y) / max(np.linalg.norm(y), 1e-300)) > COLLAPSE_RESIDUAL
+
+def _edm_collapsed(curves, x, y, ref_heights=None):
+    """Whether an EDM fit is collapsed (molass-library#426): a component curve is zero, not finite or negligible, or the curves explain almost nothing of ``y``.
+
+    ``curves`` are objects with ``get_y(x)`` (component curves); ``ref_heights`` are the peak heights of the EGH components they replace (optional)."""
+    return _collapsed_arrays([c.get_y(x) for c in curves], y, ref_heights)
+
 
 def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
     """ Optimize the EDM decomposition.
@@ -223,13 +250,10 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
     cinj_min = kwargs.get('cinj_min', 0.05)
 
     # --- analytical init for shared params ---
-    t0_sh = float(init_params[:, 0].min())
-    # u_sh: choose so that the void time is ~10% shorter than the fastest peak delay
-    peak_delay = float(egh_peak_frames.min()) - t0_sh
-    if peak_delay <= 0:
-        peak_delay = 1.0  # guard
-    void_time = peak_delay / 1.1  # leave 10% head-room so all a_init > 0
-    u_sh = L_EDM / void_time
+    # The default shared t0 start is the smallest of the per-component free-EDM estimates, which can be absurd
+    # (20180526/OAGI: -1619 for data frames 3-365): all starting curves are then zero, the gradient is flat and the
+    # optimizer stops at once (molass-library#426). _start(t0_sh) is the start for a given t0_sh; the default
+    # t0_sh is tried first and the others only when its result is collapsed (see below).
     Dz_sh = float(init_params[:, 5].mean())  # DZ_IDX = 5
 
     # b=0 is the linear-limit start; per-component free-EDM b values are
@@ -241,9 +265,18 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
     # forcing a≫1.  Starting at e=0.5 keeps a in the physical K_SEC range.
     e_sh_init = 0.5
     F_sh_init = (1.0 - e_sh_init) / e_sh_init  # = 1.0
-    a_init = ((egh_peak_frames - t0_sh) / void_time - 1.0) / max(F_sh_init, 1e-3)
-    a_init = np.maximum(a_init, 0.01)
 
+    def _start(t0_sh):
+        # u_sh: choose so that the void time is ~10% shorter than the fastest peak delay
+        peak_delay = float(egh_peak_frames.min()) - t0_sh
+        if peak_delay <= 0:
+            peak_delay = 1.0  # guard
+        void_time = peak_delay / 1.1  # leave 10% head-room so all a_init > 0
+        u_sh = L_EDM / void_time
+        a_init = ((egh_peak_frames - t0_sh) / void_time - 1.0) / max(F_sh_init, 1e-3)
+        a_init = np.maximum(a_init, 0.01)
+        per_comp_init = np.column_stack([a_init, np.zeros(n_comp), cinj_init]).flatten()
+        return np.concatenate([np.array([t0_sh, u_sh, e_sh_init, Dz_sh]), per_comp_init])
     # Bounds
     # t0: left unconstrained — the optimizer starts from the analytical
     #     value (t0_sh ≈ free-EDM minimum) and L-BFGS-B follows the gradient.
@@ -335,12 +368,24 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
     # the gradient into the physically meaningful basin.  Unconstrained t0
     # and b allow the EDM curves to take flexible shapes that better fit the
     # data while still preserving the a-value ordering (K_SEC identifiability).
-    per_comp_init = np.column_stack([a_init, np.zeros(n_comp), cinj_init]).flatten()
-    p0_sc = np.concatenate([np.array([t0_sh, u_sh, e_sh_init, Dz_sh]), per_comp_init])
+    # Exception (molass-library#426): when that result is collapsed (a zero curve, or curves that
+    # explain almost nothing of the data) the fit is repeated from shared t0 starts at fractions of the first
+    # EGH peak frame and the lowest objective is kept. No single alternative start is better everywhere,
+    # which is why the default start comes first and is never replaced by a worse one.
+    def _run(t0_sh):
+        return minimize(objective_sc, _start(t0_sh), bounds=sc_bounds, method='L-BFGS-B',
+                        options={'maxiter': 20000, 'ftol': 1e-14, 'gtol': 1e-9})
 
-    result_sc = minimize(objective_sc, p0_sc, bounds=sc_bounds, method='L-BFGS-B',
-                         options={'maxiter': 20000, 'ftol': 1e-14, 'gtol': 1e-9})
-
+    egh_heights = np.array([float(np.max(c.y)) for c in decomposition.xr_ccurves])    # the peak heights of the components the EDM curves replace
+    result_sc = _run(float(init_params[:, 0].min()))
+    if kwargs.get('t0_restarts', True) and _collapsed_arrays(objective_sc(result_sc.x, return_cy_list=True), y, egh_heights):
+        for factor in T0_RESTART_FACTORS:
+            candidate = _run(factor * float(egh_peak_frames.min()))
+            if candidate.fun < result_sc.fun:
+                result_sc = candidate
+    if _collapsed_arrays(objective_sc(result_sc.x, return_cy_list=True), y, egh_heights):
+        warnings.warn("The EDM fit collapsed: a component curve is zero or the curves explain almost nothing of the data; the result is not usable "
+                      "(molass-library#426). Try other components or peak positions, or the EGH decomposition.", UserWarning, stacklevel=3)
     t0_fit, u_fit, e_fit, Dz_fit = result_sc.x[:N_SHARED]
     per_comp_fit = result_sc.x[N_SHARED:].reshape(n_comp, N_PER_COMP)
 

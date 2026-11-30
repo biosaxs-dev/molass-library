@@ -234,7 +234,7 @@ def apply_soft_bounded_lrf(qv, M, E, C_full, P_full, ranks, seed_objects, refine
     """
     from molass.Guinier.RgEstimator import RgEstimator
     from molass.LowRank.ErrorPropagate import compute_propagated_error
-    from molass.LowRank.LowRankInfo import get_weighted_denoised_data
+    from molass.LowRank.LowRankInfo import get_weighted_denoised_data, check_component_curve
     from molass.LowRank.ConcentrationRefine import refine_concentration
     if E is None:
         raise ValueError("the soft-bounded LRF needs the stated error (xr.E is None)")
@@ -258,6 +258,7 @@ def apply_soft_bounded_lrf(qv, M, E, C_full, P_full, ranks, seed_objects, refine
             if col != k and col != b_col:
                 Mk = Mk - np.outer(P_full[:, col], C_full[col])
         c0 = np.asarray(C_full[k], float)
+        check_component_curve(c0, k)
         scale = float(np.max(c0))
         Md2 = get_weighted_denoised_data(Mk, E, 2)
         refine_info, c_ref = None, c0 / scale

@@ -118,6 +118,17 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   values now agree with the displayed reference ranges (interparticle 0.95-1.06 at noise x1, x2.5 and x4; clean-peak drift 29; width-only species 1.26-1.7 at x1; the species
   with a width change are still not separated from an interparticle effect by the hysteresis at x2.5). Only the `hysteresis` value changes; SNR2, the baseline flag, closure,
   CEF, parity and the verdict do not use it.
+- **`upgrade('EDM')` no longer collapses to zero curves from an absurd start, and the rank-2 step names the cause instead of "SVD did not converge"** (#426). The shared `t0` start of
+  the shared-column EDM fit is the smallest of the per-component free-EDM estimates, which can be absurd (`20180526/OAGI`: -1619 for the frames 3-365, with `a = 30` and `e = 0.16`
+  for the fronting first component): all starting curves were then zero, the gradient was flat and L-BFGS-B stopped at once, with a zero component (`b = -2017`, overflow in `exp(Beta)`).
+  With Ranks = 2 the zero curve gave `scale = 0`, NaN and `LinAlgError: SVD did not converge` in `apply_soft_bounded_lrf`; with Ranks = 1 nothing failed and the decomposition was just useless.
+  Now `optimize_edm_xr_decomposition` repeats the fit from shared `t0` starts at 0.9, 0.5 and 0.0 times the first EGH peak frame when the default result is collapsed (a component curve
+  non-finite, below 1 permille of the data peak or below 5 % of its EGH component's peak, or a relative residual above 0.5) and keeps the lowest objective; `t0_restarts=False` switches it off;
+  a `UserWarning` says "The EDM fit collapsed" when even the best result is. A fit that did not collapse is not touched: on 38 local data sets (the sets with a fronting component and some
+  controls) the 34 healthy fits are identical to three decimals, and the four collapsed ones (relative residual 0.97-1.0 or a zero component) now fit (OAGI 0.598 -> 0.201,
+  `20170209__OA_Ald_Fer` 1.000 -> 0.266, `20171118__Gactin` 0.972 -> 0.310, `20190305_2` 0.989 -> 0.325; the EGH fits have 0.06-0.28). Both rank-2 methods (soft-bounded and bounded)
+  raise a `ValueError` naming the component when its elution curve is zero or not finite (`check_component_curve`). Limit: a restart picks the best of a few starts, not a good model: the EDM
+  fit of OAGI still describes its first peak with both components and misses the second one.
 
 ## 1.3.0 (2026-11-18)
 

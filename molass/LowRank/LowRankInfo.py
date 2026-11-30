@@ -9,6 +9,17 @@ from importlib import reload
 import numpy as np
 import matplotlib.pyplot as plt
 
+def check_component_curve(c, k):
+    """Raise a ``ValueError`` naming component ``k`` when its elution curve ``c`` is zero or not finite.
+
+    The rank-2 (interparticle) correction divides by the height of the curve; a zero or NaN curve (a failed model fit, e.g. an elution-model upgrade that
+    collapsed, molass-library#426) used to end in ``numpy.linalg.LinAlgError: SVD did not converge``."""
+    c = np.asarray(c, dtype=float)
+    if not np.all(np.isfinite(c)) or not float(np.max(c)) > 0:
+        raise ValueError(f"the elution curve of component {k} is zero or not finite, so its rank-2 (interparticle) correction cannot be computed; "
+                         f"the model fit of this component has probably failed (for example an elution-model upgrade that collapsed): "
+                         f"use another model or peak positions, or Ranks = 1 for this component")
+
 def get_denoised_data( D, rank=3, svd=None ):
     """
     Get the denoised data by low rank approximation using SVD.
