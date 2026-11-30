@@ -50,7 +50,7 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   and never `'not_c2'`, and species with a shift, with equal Rg, with a width change and drift are never read `'c2'` (84-90 % `'not_c2'`, the rest `'unclear'`); the gate leaves 1 / 25 / 38 % of the c^2 runs
   unread at x1 / x2.5 / x4; a baseline ramp of 0.5 % of I0 reads `'baseline'`. On 243 local real data sets: none 154, baseline 2, c2 8, unclear 14, not_c2 65 (no ground truth). A monomer-dimer
   equilibrium reads `'c2'`. The existing keys and numbers are unchanged; the reference range shown for the hysteresis of an interparticle effect (0.95-1.04) does not match the library's own values
-  on interparticle truths (0.72-0.85); the verdict does not use it.
+  on interparticle truths (0.72-0.85; the hysteresis is over-normalised by the noise estimate, #425); the verdict does not use it.
 - **Findings and impact of the rank-2 correction** (#423). `SoftBoundedInfo.findings()` and `BoundedLrfInfo.findings()` return `molass.LowRank.Findings.Finding` records
   (`code`, `text` = the library's own warning text, `plain` = a plain-language text, `region` = the part of the profile affected, `check` = a suggested check, `values`);
   `warnings_list()` and the `UserWarning` texts are unchanged (they are the `text` of the findings). `decomposition.rank2_report()` has per component `findings`
