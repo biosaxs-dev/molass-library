@@ -17,10 +17,13 @@
     and a **baseline-direction flag** (SNR3 and the distance of the flat vector 1/e(q) from the top-2 / top-3 subspace): a flat additive error is a second direction with no
     c^2 structure and makes every time-side value read "not a c^2 term".
 
-    The report shows evidence. The reference ranges are simulated values (experiment 67, stage A, noise x1.0, 20 draws per truth, runs with SNR2 > 3; hard-sphere and soft
+    The report shows the evidence and, on top of it, one plain verdict (:func:`second_direction_verdict`, molass-library#424): ``'none'`` (no second direction above the noise: no evidence
+    either way, not "no effect"), ``'baseline'`` (a baseline-like direction: undetermined), ``'c2'`` (consistent with a pure c^2 term), ``'unclear'`` or ``'not_c2'``. The verdict uses SNR2, the
+    baseline flag, CEF and closure; its thresholds come from simulated truths (molass-researcher experiment 68: a c^2 truth is read ``'c2'`` in 97-100 % of the runs with SNR2 above the gate and never
+    ``'not_c2'``; species and drift are never read ``'c2'``) and it is not validated on real data with a known answer. The reference ranges are simulated values (experiment 67, stage A, noise x1.0, 20 draws per truth, runs with SNR2 > 3; hard-sphere and soft
     interparticle truths, species with a shift, species with a width change, composition drift) and are **provisional**: they are for orientation, not thresholds, and they were
     obtained at SNR2 of 8 and more. Validated on simulations and one real data set (SAMPLE3). **Not covered**: a monomer-dimer equilibrium has the same c^2 time structure
-    and reads like an interparticle effect on the time side; the q side (where in q the extra signal sits) is left out because it was not robust to the region edges
+    and reads like an interparticle effect on the time side (the verdict says ``'c2'``: an interparticle effect *or an association*); the q side (where in q the extra signal sits) is left out because it was not robust to the region edges
     (molass-researcher#15).
 """
 import numpy as np
@@ -32,6 +35,43 @@ HYST_LEVELS = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 HYST_Q = (0.01, 0.12)
 BASELINE_LIKELY = 0.15       # d3 (or d2) below this: the flat vector is in the subspace (a ramp of 0.5 % of I0 gives 0.06-0.09)
 BASELINE_POSSIBLE = 0.45     # below this: possible (0.1 % of I0 gives 0.3-0.4; the chain and cylinder without a ramp 0.5-0.7)
+VERDICT_C2_CEF = 0.93        # the plain verdict (molass-library#424; molass-researcher experiment 68): c2 when CEF >= this and closure <= VERDICT_C2_CLOSURE
+VERDICT_C2_CLOSURE = 0.06
+VERDICT_NOT_CEF = 0.80       # not_c2 when CEF < this or closure > VERDICT_NOT_CLOSURE; in between: unclear
+VERDICT_NOT_CLOSURE = 0.10
+
+VERDICT_HEADLINES = {
+    'none': "no second direction above the noise",
+    'baseline': "a baseline-like direction is present: undetermined",
+    'c2': "the extra signal behaves like a c^2 term (concentration dependent, one species)",
+    'unclear': "the extra signal is only partly a c^2 term",
+    'not_c2': "the extra signal is not a c^2 term",
+}
+VERDICT_MEANINGS = {
+    'none': "No evidence either way: a weak concentration-dependent effect would stay below the noise.",
+    'baseline': "A flat additive error looks like a second direction and makes any reading unreliable. Correct the baseline first, then look again.",
+    'c2': "Consistent with an interparticle effect (or an association) of one species at high concentration. Not proof: a monomer-dimer equilibrium looks the same.",
+    'unclear': "A mixture, a change of peak width between species, or a small baseline error can give this. Read the numbers and the elution curves.",
+    'not_c2': "More likely a second species, a change of composition across the peak, or aggregation; the interparticle correction (Ranks = 2) is not expected to help.",
+}
+
+
+def second_direction_verdict(snr2, baseline_flag, cef, closure):
+    """The plain verdict of the second-direction numbers: ``'none'``, ``'baseline'``, ``'c2'``, ``'unclear'`` or ``'not_c2'``.
+
+    Checked in this order: SNR2 not above ``SNR2_GATE`` -> ``'none'`` (nothing is read); baseline flag ``'likely'`` -> ``'baseline'``;
+    CEF >= ``VERDICT_C2_CEF`` and closure <= ``VERDICT_C2_CLOSURE`` -> ``'c2'``; CEF < ``VERDICT_NOT_CEF`` or closure > ``VERDICT_NOT_CLOSURE`` -> ``'not_c2'``;
+    else ``'unclear'``. Parity and hysteresis are not used. ``cef`` and ``closure`` may be ``None`` only when SNR2 is below the gate.
+    """
+    if snr2 is None or not snr2 > SNR2_GATE or cef is None or closure is None:
+        return 'none'
+    if baseline_flag == 'likely':
+        return 'baseline'
+    if cef >= VERDICT_C2_CEF and closure <= VERDICT_C2_CLOSURE:
+        return 'c2'
+    if cef < VERDICT_NOT_CEF or closure > VERDICT_NOT_CLOSURE:
+        return 'not_c2'
+    return 'unclear'
 
 REFERENCE = {   # indicator -> group -> (low, high): lowest 10 % to highest 90 % over the truths of the group (experiment 67 stage A, noise x1.0, SNR2 > 3)
     'closure_rho_min': {'interparticle': (0.006, 0.041), 'width-only species': (0.051, 0.056), 'shifted species': (0.195, 0.233), 'composition drift': (0.175, 0.178)},
@@ -121,24 +161,42 @@ def _hysteresis(M, E, c, qrows):
 
 
 class SecondDirectionReport(dict):
-    """The evidence of :func:`second_direction_report` (a ``dict``; the ``repr`` is a short text).
+    """The evidence of :func:`second_direction_report` (a ``dict``; the ``repr`` is a short text) and one plain verdict on top of it.
 
-    Keys: ``snr2``, ``readable`` (SNR2 above the gate), ``window`` (``q_range``, ``frames``, ``n_rows``), ``baseline`` (``snr3``, ``d2``, ``d3``, ``flag``: ``'none'``, ``'possible'``
+    Keys: ``verdict`` (``'none'``, ``'baseline'``, ``'c2'``, ``'unclear'`` or ``'not_c2'``, see :func:`second_direction_verdict`), ``snr2``, ``readable`` (SNR2 above the gate),
+    ``window`` (``q_range``, ``frames``, ``n_rows``), ``baseline`` (``snr3``, ``d2``, ``d3``, ``flag``: ``'none'``, ``'possible'``
     or ``'likely'``, ``text``), ``time_side`` (indicator -> ``value``; empty when not readable), ``closure_theta``, ``reference`` (the provisional ranges per group) and ``notes``.
+    ``headline`` and ``meaning`` are the plain wording of the verdict.
     """
+
+    @property
+    def verdict(self):
+        return self['verdict']
+
+    @property
+    def headline(self):
+        return VERDICT_HEADLINES[self['verdict']]
+
+    @property
+    def meaning(self):
+        return VERDICT_MEANINGS[self['verdict']]
 
     def __repr__(self):
         w = self['window']
         lines = [f"second direction report (window: q {w['q_range'][0]:.4f}-{w['q_range'][1]:.4f} 1/A, {w['n_rows']} rows; frames {w['frames'][0]}-{w['frames'][1] - 1})",
-                 f"  SNR2 = {self['snr2']:.3g}" + ("" if self['readable'] else f": below {SNR2_GATE:g}, no second direction above the noise; nothing is read (every indicator sits at its noise value)"),
-                 "  baseline direction: " + self['baseline']['text']]
+                 f"  Verdict: {self.headline}", f"    {self.meaning}"]
+        if self['verdict'] in ('c2', 'unclear', 'not_c2') and self['baseline']['flag'] == 'possible':
+            lines.append("    A small baseline error cannot be excluded.")
+        lines += [f"  SNR2 = {self['snr2']:.3g}" + ("" if self['readable'] else f": below {SNR2_GATE:g}, no second direction above the noise; nothing is read (every indicator sits at its noise value)"),
+                  "  baseline direction: " + self['baseline']['text']]
         if self['readable']:
             lines.append("  time side (value | reference ranges: interparticle | width-only species | shifted species | composition drift):")
             for k, v in self['time_side'].items():
                 ref = self['reference'][k]
                 lines.append(f"    {LABELS[k]:<26}{v:>9.3g} | " + " | ".join(f"{lo:.3g} to {hi:.3g}" for lo, hi in (ref[g] for g in ref)))
-            lines.append("  Reading guide (evidence, not a verdict): all four near the interparticle ranges: consistent with a pure c^2 term of one species (an interparticle effect, or "
-                         "an association, which has the same time structure); away from them: another time profile (a second species, composition drift, aggregation, a baseline error).")
+            lines.append("  Reading guide (the numbers behind the verdict; the verdict uses CEF and closure): all four near the interparticle ranges: consistent with a pure c^2 term of one species "
+                         "(an interparticle effect, or an association, which has the same time structure); away from them: another time profile (a second species, composition drift, "
+                         "aggregation, a baseline error).")
         for n in self['notes']:
             lines.append("  note: " + n)
         return "\n".join(lines)
@@ -213,6 +271,7 @@ def second_direction_report(qv, M, E, frames=None):
             notes.append(f"SNR2 is {snr2:.3g}: the reference ranges were obtained at SNR2 of 8 and more; closer to the noise closure rises and CEF falls toward their noise values (0.24 and 0.4)")
     if flag != 'none' and readable:
         notes.append("a baseline-like direction is flagged above: it can make any second direction read 'not a c^2 term'")
+    verdict = second_direction_verdict(snr2, flag, time_side.get('cef'), time_side.get('closure_rho_min'))
     return SecondDirectionReport(
-        snr2=snr2, readable=readable, baseline=baseline, time_side=time_side, closure_theta=theta, reference={k: v for k, v in REFERENCE.items()},
+        verdict=verdict, snr2=snr2, readable=readable, baseline=baseline, time_side=time_side, closure_theta=theta, reference={k: v for k, v in REFERENCE.items()},
         window=dict(q_range=(float(qv[qm][0]), float(qv[qm][-1])), frames=(int(fr[0]), int(fr[-1]) + 1), n_rows=int(qm.sum())), notes=notes)

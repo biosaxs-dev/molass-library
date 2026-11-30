@@ -1245,7 +1245,7 @@ class Decomposition(DidYouMeanMixin):
 
         Both an interparticle effect and two overlapping species give a rank-2 matrix, so SRR, SCD and SNR2 cannot tell them apart; this report reads the structure inside the
         2-dimensional subspace: SNR2 (the gate), a baseline-direction flag, and four time-side indicators (closure, CEF, parity, hysteresis) with provisional reference ranges
-        from simulations. It shows evidence and no verdict; see :mod:`molass.LowRank.SecondDirection` for the definitions and the limits (a monomer-dimer equilibrium reads like an
+        from simulations. It shows the evidence and one plain verdict on top (``report.verdict``: ``'none'``, ``'baseline'``, ``'c2'``, ``'unclear'``, ``'not_c2'``; ``report.headline`` and ``report.meaning`` are its wording, molass-library#424); see :mod:`molass.LowRank.SecondDirection` for the definitions and the limits (a monomer-dimer equilibrium reads like an
         interparticle effect; validated on simulations and one real data set).
 
         Parameters

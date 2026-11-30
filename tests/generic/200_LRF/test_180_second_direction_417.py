@@ -105,3 +105,30 @@ def test_the_decomposition_method_and_the_argument_errors():
     d.xr.E = None
     with pytest.raises(ValueError, match="stated error"):
         d.second_direction_report()
+
+
+@pytest.mark.fast
+def test_the_plain_verdict_rule_and_its_order_molass_library_424():
+    from molass.LowRank.SecondDirection import second_direction_verdict as v
+    assert v(2.9, 'none', None, None) == 'none' and v(SNR2_GATE, 'none', 0.99, 0.01) == 'none'        # the gate: SNR2 must be above 3
+    assert v(None, 'none', None, None) == 'none'
+    assert v(50, 'likely', 0.99, 0.01) == 'baseline' and v(2.0, 'likely', None, None) == 'none'          # the gate comes first
+    assert v(50, 'none', 0.98, 0.03) == 'c2' and v(50, 'possible', 0.93, 0.06) == 'c2'                # boundaries are inclusive; 'possible' keeps the verdict
+    assert v(50, 'none', 0.92, 0.03) == 'unclear' and v(50, 'none', 0.98, 0.07) == 'unclear'
+    assert v(50, 'none', 0.86, 0.054) == 'unclear'                                                    # a width-only species
+    assert v(50, 'none', 0.79, 0.03) == 'not_c2' and v(50, 'none', 0.98, 0.11) == 'not_c2'
+    assert v(50, 'none', 0.30, 0.20) == 'not_c2'
+
+
+@pytest.mark.fast
+def test_the_verdict_on_the_simulated_truths_and_in_the_text_molass_library_424():
+    r = second_direction_report(QV, *_interparticle())
+    assert r['verdict'] == r.verdict == 'c2' and r.headline in repr(r) and "Verdict:" in repr(r) and "monomer-dimer" in r.meaning
+    assert second_direction_report(QV, *_species())['verdict'] == 'not_c2'
+    r0 = second_direction_report(QV, *_clean())
+    assert r0.verdict == 'none' and "No evidence either way" in r0.meaning and "Verdict: no second direction above the noise" in repr(r0)
+    M, E = _interparticle()
+    rb = second_direction_report(QV, _ramp(M, 0.03), E)
+    assert rb.verdict == 'baseline' and "Correct the baseline first" in rb.meaning
+    from molass.LowRank import SecondDirection as S
+    assert set(S.VERDICT_HEADLINES) == set(S.VERDICT_MEANINGS) == {'none', 'baseline', 'c2', 'unclear', 'not_c2'}

@@ -42,6 +42,15 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   drift, ramp) and the real SAMPLE3 (SNR2 6.8; closure 0.048, CEF 0.962, parity 0.023: near the interparticle ranges, no baseline direction). Limits: a monomer-dimer equilibrium has the same c^2
   time structure and reads like an interparticle effect; the reference ranges were obtained at SNR2 of 8 and more; the q side (where in q the extra signal sits) is left out because it was not robust
   to the region edges (molass-researcher#15).
+- **A plain verdict in `second_direction_report()`** (#424): `report.verdict` is one of `'none'` (SNR2 not above 3: no evidence either way, not "no effect"), `'baseline'` (baseline flag `likely`:
+  undetermined, correct the baseline first), `'c2'` (CEF >= 0.93 and closure <= 0.06: consistent with a pure c^2 term, an interparticle effect or an association), `'not_c2'` (CEF < 0.8 or
+  closure > 0.10: another time profile) and `'unclear'` (in between), checked in this order; `report.headline` and `report.meaning` are its wording, the `repr` starts with it, and the flag `possible`
+  adds "a small baseline error cannot be excluded". `molass.LowRank.SecondDirection.second_direction_verdict(snr2, baseline_flag, cef, closure)` is the rule on numbers (thresholds `VERDICT_*`);
+  parity and hysteresis are not used. On simulated truths (molass-researcher experiment 68: 80 truths x 20 seeds, noise x1, x2.5, x4) a c^2 truth is read `'c2'` in 97-100 % of the runs above the gate
+  and never `'not_c2'`, and species with a shift, with equal Rg, with a width change and drift are never read `'c2'` (84-90 % `'not_c2'`, the rest `'unclear'`); the gate leaves 1 / 25 / 38 % of the c^2 runs
+  unread at x1 / x2.5 / x4; a baseline ramp of 0.5 % of I0 reads `'baseline'`. On 243 local real data sets: none 154, baseline 2, c2 8, unclear 14, not_c2 65 (no ground truth). A monomer-dimer
+  equilibrium reads `'c2'`. The existing keys and numbers are unchanged; the reference range shown for the hysteresis of an interparticle effect (0.95-1.04) does not match the library's own values
+  on interparticle truths (0.72-0.85); the verdict does not use it.
 - **Findings and impact of the rank-2 correction** (#423). `SoftBoundedInfo.findings()` and `BoundedLrfInfo.findings()` return `molass.LowRank.Findings.Finding` records
   (`code`, `text` = the library's own warning text, `plain` = a plain-language text, `region` = the part of the profile affected, `check` = a suggested check, `values`);
   `warnings_list()` and the `UserWarning` texts are unchanged (they are the `text` of the findings). `decomposition.rank2_report()` has per component `findings`
