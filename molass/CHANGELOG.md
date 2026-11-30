@@ -110,6 +110,9 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   does not describe the data (SAMPLE3: the EGH curve gives up to 5.6 near q = 0.035, a free rank-1 fit 1.0-1.1).
 
 ### Fixed
+- **`plot_compact()` works for data without UV** (#428). It raised `AttributeError: 'tuple' object has no attribute 'uv_curve'` (`get_mapping()` returns the bare identity
+  `(1, 0)` there), so the GUI's Naive View could not open XR-only data either. It now draws the XR elution (with `baseline=True` the baseline, the anomaly bands and
+  the trimmed range) and the XR scattering at the peak. The UV panels are left out: `axes[1]`, `uv_ax`, `uv_curve`, `mp_curve` and `mapping` of the result are `None`.
 - **The hysteresis of `second_direction_report()` is no longer over-normalised** (#425). The report divided the hysteresis by the noise variance estimated from the
   singular values beyond the third of the row-whitened window; each q row is whitened by its median error over the frames, so when the stated error varies along the frames
   (as the real ones do) that estimate is above 1 even for a correct error (1.29 on the SAMPLE3 grid and error column), and the hysteresis of a pure c^2 term read 0.72-0.85

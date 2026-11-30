@@ -109,7 +109,88 @@ def plot_3d_impl(ssd, xr_only=False, uv_only=False, **kwargs):
     from molass.PlotUtils.PlotResult import PlotResult
     return PlotResult(fig, (ax1, ax2))
 
+def plot_compact_xr_only_impl(ssd, **kwargs):
+    """The XR panels of ``plot_compact`` for data without UV (no mapping exists): the elution and the scattering at its peak."""
+    from molass.PlotUtils.TrimmingPlot import ij_from_slice
+    from molass.Global.Options import get_molass_options
+    from molass.DataObjects.Curve import Curve
+
+    title = kwargs.pop('title', None)
+    baseline = kwargs.pop('baseline', False)
+    moment_lines = kwargs.pop('moment_lines', False)
+    debug = kwargs.pop('debug', False)
+    trim = ssd.make_trimming()
+
+    if get_molass_options('elution_recognition') == 'sum':
+        xr_curve = ssd.xr.get_recognition_curve()
+        xr_label = "XR Elution (sum)"
+    else:
+        xr_curve = ssd.xr.get_icurve()
+        xr_label = "XR Elution at Q=0.02"
+    x = xr_curve.x
+    xr_max_x, _ = xr_curve.get_max_xy()
+
+    fig = plt.figure(figsize=(12, 5))
+    if title is not None:
+        fig.suptitle(title)
+    gs = GridSpec(1, 2)
+
+    ax1 = fig.add_subplot(gs[0, 0])
+    ax1.plot(x, xr_curve.y, color="orange", alpha=0.5, label=xr_label)
+    if baseline:
+        if get_molass_options('elution_recognition') == 'sum':
+            from molass.Baseline.BaselineUtils import get_xr_baseline_func
+            compute_bl = get_xr_baseline_func(ssd.xr.get_baseline_method())
+            bl_y = compute_bl(xr_curve.x, xr_curve.y, moment=ssd.xr.get_moment())
+            xr_baseline = Curve(xr_curve.x, bl_y, type='i')
+        else:
+            xr_baseline = ssd.xr.get_ibaseline(debug=False)
+        ax1.plot(xr_baseline.x, xr_baseline.y, color='red', label="XR Baseline")
+    from molass.PlotUtils.AnomalyBands import draw_anomaly_bands_for_ssd
+    draw_anomaly_bands_for_ssd(ax1, None, ssd)
+    ymin, ymax = ax1.get_ylim()
+    ax1.set_ylim(ymin, ymax * 1.2)
+    i, j = ij_from_slice(trim.xr_slices[1])
+    ax1.axvspan(*x[[i, j]], color='green', alpha=0.1)
+    ax1.axvline(xr_max_x, color='yellow')
+    ax1.set_xlabel("Frame Index for X-ray")
+    moment = None
+    if moment_lines:
+        moment = xr_curve.get_moment()
+        xmin, xmax = ax1.get_xlim()
+        for n in [1, 2, 3]:
+            i, j = moment.get_nsigma_points(n)
+            label = r'XR n-$\sigma$ bounds' if n == 1 else None
+            for k in (i, j):
+                if xmin <= xr_curve.x[k] <= xmax:
+                    ax1.axvline(xr_curve.x[k], color='gray', linestyle=':', alpha=0.5, label=label)
+                    label = None
+    ax1.legend()
+
+    m = min(max(xr_curve.get_max_i(), 0), ssd.xr.M.shape[1] - 1)
+    ax3 = fig.add_subplot(gs[0, 1])
+    ax3.set_yscale('log')
+    xr_jcurve = ssd.xr.get_jcurve(j=m)
+    ax3.plot(xr_jcurve.x, xr_jcurve.y, color="orange", alpha=0.5, label="XR Scattering at j=%d" % m)
+    i, j = ij_from_slice(trim.xr_slices[0])
+    ax3.axvspan(*xr_jcurve.x[[i, j]], color='green', alpha=0.1)
+    ax3.axvline(0.02, color='yellow')
+    ax3.set_xlabel(r"Q ($\AA^{-1}$)")
+    ax3.legend()
+
+    fig.tight_layout()
+    if debug:
+        plt.show()
+
+    from molass.PlotUtils.PlotResult import PlotResult
+    return PlotResult(fig, (ax1, None, ax3),
+                      uv_ax=None, mapping=None, xr_curve=xr_curve, uv_curve=None, mp_curve=None,
+                      moment=moment, uv_pickat=None, uv_peak_wavelength=None, xr_peak_frame=m)
+
 def plot_compact_impl(ssd, **kwargs):
+    if ssd.uv is None:
+        return plot_compact_xr_only_impl(ssd, **kwargs)
+
     from molass.PlotUtils.TrimmingPlot import ij_from_slice
     from molass.PlotUtils.TwinAxesUtils import align_zero_y
     from molass.Global.Options import get_molass_options

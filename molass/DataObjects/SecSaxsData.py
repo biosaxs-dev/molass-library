@@ -341,6 +341,8 @@ class SecSaxsData(DidYouMeanMixin):
                     scattering vs Q. The UV elution curve is drawn on a twin of ``axes[0]`` laid over
                     it: it is not in ``axes`` but is ``uv_ax`` below (also ``fig.axes[1]``), and mouse
                     events over the elution panel are reported for that twin, not for ``axes[0]``.
+                    For XR-only data (no UV) the UV panels are left out: ``axes[1]`` is None, ``uv_ax``,
+                    ``mapping``, ``uv_curve`` and ``mp_curve`` are None, and ``xr_curve`` is the XR elution.
                 uv_ax: Axes, the twin y-axis of ``axes[0]`` that carries the mapped UV elution curve
                 mapping: MappingInfo (if available)
                 xr_curve: Curve (if available)
