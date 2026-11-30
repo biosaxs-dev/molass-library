@@ -334,6 +334,25 @@ AI-friendliness assessment after the homogeneity work (molass-researcher experim
 | [#403](https://github.com/biosaxs-dev/molass-library/issues/403) | Documentation | Thread safety: `score()` already had the warning; `load_rigorous_result` points to it, and `get_rg_curve()` says it is safe on a worker thread or in a child process | ✅ Done |
 | [#404](https://github.com/biosaxs-dev/molass-library/issues/404) | Output | The rigorous setup blocks use `quiet_legacy` instead of `warnings.simplefilter("ignore")`: warnings meant for the user are no longer swallowed | ✅ Done |
 
+### Newly filed (November 30, 2026)
+
+AI-friendliness assessment of a session on fronting against interparticle effects over the 250 local data sets (molass-researcher experiment 68) and of a GUI session export that failed with "SVD did not converge". Issues #405-#423 (November 2026) are not listed in the tables above yet. #424-#426 were implemented the same day; #427-#433 are proposals.
+
+| GitHub Issue | Class | Description | Status |
+|-------------|-------|-------------|--------|
+| [#424](https://github.com/biosaxs-dev/molass-library/issues/424) | Interpretability | One plain verdict in `second_direction_report()` (`none` / `baseline` / `c2` / `unclear` / `not_c2`; `report.verdict`, `headline`, `meaning`; `second_direction_verdict()`), calibrated on simulated truths: a c^2 truth is never read `not_c2`, species and drift never `c2` | ✅ Done |
+| [#425](https://github.com/biosaxs-dev/molass-library/issues/425) | Correctness | The hysteresis of the report was over-normalised by 1.29 (the displayed reference range 0.95-1.04 did not contain the library's own value 0.72-0.85 on interparticle truths): found by comparing the displayed range with the value on its reference truth | ✅ Done |
+| [#426](https://github.com/biosaxs-dev/molass-library/issues/426) | Robustness | `upgrade('edm')` collapsed to a zero curve from an absurd free-EDM start and the rank-2 step then failed as "SVD did not converge": restarts from other shared `t0` starts when the result is collapsed, a warning when even the best is, and a clear `ValueError` naming the component in both rank-2 methods | ✅ Done |
+| [#427](https://github.com/biosaxs-dev/molass-library/issues/427) | Observability | `Decomposition.fit_quality()` (relative residual against the source EGH fit, per-component height ratio, finite check, verdict) and a warning when an upgrade fits much worse than EGH | Open |
+| [#428](https://github.com/biosaxs-dev/molass-library/issues/428) | Naming | `plot_compact()` raises `AttributeError` for data without UV because `get_mapping()` returns the bare tuple `(1, 0)` (11 of 257 local folders; the GUI Naive View cannot open them) | Open (bug) |
+| [#429](https://github.com/biosaxs-dev/molass-library/issues/429) | Workflow friction | The EDM path still prints `guess_init_params` / `area ratio=` to stdout despite `quiet` (`EdmEstimatorImpl.py`, legacy `EDM.py`, `RobustEDM.py`): route through logging | Open |
+| [#430](https://github.com/biosaxs-dev/molass-library/issues/430) | Navigation | A data-set inventory (`DataUtils.inventory`: folder, frames, has-UV, exclusion reason) and a working `walk_folders` (the filter is a no-op and not passed on in the recursion) | Open |
+| [#431](https://github.com/biosaxs-dev/molass-library/issues/431) | Interpretability | `Curve.peak_shape()`: model-free half-height asymmetry and skewness of the main peak (the `tau` of a recommended decomposition is about 0 when extra components carry the asymmetry) | Open |
+| [#432](https://github.com/biosaxs-dev/molass-library/issues/432) | Naming | `ComponentCurve.param_dict()` / named access: `get_params()[3]` is `tau` for EGH but `b` for EDM | Open |
+| [#433](https://github.com/biosaxs-dev/molass-library/issues/433) | Interpretability | A `reasons` list in `recommend_decomposition_options()`: the `proportions` key is trivial for one component (27 of 122) and a real equal split for others (23 of 131) | Open |
+
+Comments with new evidence on existing issues: #410 (the `access_test` race in molass-legacy `PersistentPy.py` / `PersistentInfo.py`: 8 of 250 parallel runs failed with a bare `AssertionError`), #366 (the shared EDM `t0` ranges from -1625 to 824 over 38 sets; no single start is best), molass-gui#19 (an error report and the versions in the export). Filed in molass-legacy: [#105](https://github.com/biosaxs-dev/molass-legacy/issues/105) (`edm_func` overflow warning in the `b = 0` branch for `t < 0`). Not filed (no evidence yet of the cause): a run of `tests/specific/200_Rigorous -m "not slow"` did not finish in 30 minutes.
+
 **#290 details**: root cause was discoverability, not missing functionality --
 `RunInfo.restore()` + `load_best()` already correctly solve "get a plottable
 Decomposition for the best completed result," but `restore()` was not exported
