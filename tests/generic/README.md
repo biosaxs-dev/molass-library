@@ -18,6 +18,8 @@ The slow tests (molass-library#422), measured 2026-11-26:
 
 Running `200_LRF` and `210_Ranks` together takes more than 25 minutes; run by file.
 
+`tests/specific` has no fast subset and no README of its own. Measured 2026-11-30: `pytest tests/specific/300_SEC_Models -m "not slow"` takes about 1.5 minutes (126 passed, 1 failure that also fails on the code before the changes of that day); a synchronous `pytest tests/specific/200_Rigorous -m "not slow"` had not finished after 30 minutes (not investigated, no test identified: some test of that folder is slow without the `slow` marker). Run `tests/specific` by folder or by file, start a long one asynchronously with `-x -q` and the output in a file, and stop a run that is too long with `Stop-Process -Id` (check for left-over `python.exe` processes).
+
 ## Which tests cover which source
 
 | Source | Tests |
