@@ -116,6 +116,24 @@ def _low_q_suppression_ratio(qv, P1, guinier_q_max_ratio=_GUINIER_Q_MAX_RATIO):
     return ratio, Rg, True
 
 
+def _interparticle_suppression_ratio(xr_data, peak_frames_threshold=_PEAK_FRAMES_THRESHOLD):
+    """The low-q suppression ratio of the leading profile of the peak frames (see ``_low_q_suppression_ratio``),
+    or None when it cannot be measured (too few peak frames, failed fit)."""
+    M      = xr_data.M
+    qv     = xr_data.q_values
+    M_peak = _peak_frames_matrix(M, peak_frames_threshold)
+    if M_peak.shape[1] < 4:
+        return None
+
+    U, s, _ = np.linalg.svd(M_peak, full_matrices=False)
+    P1 = U[:, 0] * s[0]
+
+    ratio, _, ok = _low_q_suppression_ratio(qv, P1)
+    if not ok or np.isnan(ratio):
+        return None
+    return ratio
+
+
 def _has_interparticle_effects(xr_data,
                                suppression_threshold=_LOWQ_SUPPRESSION_THRESHOLD,
                                peak_frames_threshold=_PEAK_FRAMES_THRESHOLD):
@@ -125,19 +143,8 @@ def _has_interparticle_effects(xr_data,
     Falls back to False on any fit failure (conservative: do not flag as interparticle
     unless the evidence is clear).
     """
-    M      = xr_data.M
-    qv     = xr_data.q_values
-    M_peak = _peak_frames_matrix(M, peak_frames_threshold)
-    if M_peak.shape[1] < 4:
-        return False
-
-    U, s, _ = np.linalg.svd(M_peak, full_matrices=False)
-    P1 = U[:, 0] * s[0]
-
-    ratio, _, ok = _low_q_suppression_ratio(qv, P1)
-    if not ok or np.isnan(ratio):
-        return False
-    return ratio < suppression_threshold
+    ratio = _interparticle_suppression_ratio(xr_data, peak_frames_threshold)
+    return ratio is not None and ratio < suppression_threshold
 
 
 # ---------------------------------------------------------------------------
@@ -145,7 +152,8 @@ def _has_interparticle_effects(xr_data,
 # ---------------------------------------------------------------------------
 
 def _count_components_by_egh_peeling(xr_data,
-                                      egh_overlap_threshold=_EGH_OVERLAP_THRESHOLD):
+                                      egh_overlap_threshold=_EGH_OVERLAP_THRESHOLD,
+                                      with_num_peaks=False):
     """Count elution components via EGH peeling + cluster-merge.
 
     Returns
@@ -153,6 +161,7 @@ def _count_components_by_egh_peeling(xr_data,
     num_components : int
     peak_positions : np.ndarray of int  (absolute frame numbers, one per cluster)
     is_overlapping : bool  (True if any cluster contains >1 EGH peak)
+    num_peaks : int  (only with ``with_num_peaks``: the number of EGH peaks before merging)
     """
     from molass.Peaks.EghPeeler import egh_peel
 
@@ -160,13 +169,16 @@ def _count_components_by_egh_peeling(xr_data,
     y = xr_data.M.sum(axis=0)
     peak_list = egh_peel(x, y)
 
+    def result(n, positions, overlapping):
+        return (n, positions, overlapping, len(peak_list)) if with_num_peaks else (n, positions, overlapping)
+
     if not peak_list:
-        return 2, None, True          # fallback: 2-comp proportional
+        return result(2, None, True)          # fallback: 2-comp proportional
 
     peak_list = sorted(peak_list, key=lambda p: p[1])  # sort by mu
 
     if len(peak_list) == 1:
-        return 1, np.array([int(round(peak_list[0][1]))]), False
+        return result(1, np.array([int(round(peak_list[0][1]))]), False)
 
     mus     = np.array([p[1] for p in peak_list])
     sigmas  = np.array([p[2] for p in peak_list])
@@ -188,7 +200,26 @@ def _count_components_by_egh_peeling(xr_data,
         for c in clusters
     ])
     is_overlapping = any(len(c) > 1 for c in clusters)
-    return len(clusters), peak_positions, is_overlapping
+    return result(len(clusters), peak_positions, is_overlapping)
+
+
+class RecommendedOptions(dict):
+    """The options of ``recommend_decomposition_options()``: a dict for ``quick_decomposition(**opts)`` that also says why.
+
+    ``reasons`` is a list of plain sentences, one per decision (the component count and where it comes from, the
+    ranks). ``explain()`` joins them. The sentences describe what the library recommended: they are not updated
+    when the options are edited afterwards. The dict keys are the same as before; ``reasons`` is an attribute,
+    not a key, so ``quick_decomposition(**opts)`` is unaffected.
+    """
+    def __init__(self, *args, reasons=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.reasons = list(reasons)
+
+    def explain(self):
+        return "\n".join(self.reasons)
+
+    def copy(self):
+        return RecommendedOptions(self, reasons=self.reasons)
 
 
 # ---------------------------------------------------------------------------
@@ -226,33 +257,52 @@ def recommend_decomposition_options(xr_data,
 
     Returns
     -------
-    dict
-        Keyword arguments ready to pass to ``quick_decomposition()``:
+    RecommendedOptions
+        A dict of keyword arguments ready to pass to ``quick_decomposition()``, with the
+        sentences that say why in its ``reasons`` attribute (``explain()`` joins them):
 
         - ``{'num_components': n, 'xr_peakpositions': peaks}``
           when all clusters are single EGH peaks (well-separated).
         - ``{'num_components': n, 'proportions': [1]*n}``
-          when any cluster was formed by merging overlapping EGH peaks.
+          when any cluster was formed by merging overlapping EGH peaks. For ``n = 1`` this is
+          just a fit of the whole curve (the overlapping peaks are one component) and
+          ``proportions`` is trivial; for ``n > 1`` it is an equal-area split whose component
+          parameters are less certain than with ``xr_peakpositions``.
         - ``{'num_components': 2, 'proportions': [1, 1]}``
           as a fallback when EGH peeling finds no peaks.
 
         Additionally, ``'ranks': [2, ...]`` is included when repulsive
         interparticle effects are detected via the Guinier low-q test.
     """
-    n, peak_positions, is_overlapping = _count_components_by_egh_peeling(
-        xr_data, egh_overlap_threshold=egh_overlap_threshold)
+    n, peak_positions, is_overlapping, num_peaks = _count_components_by_egh_peeling(
+        xr_data, egh_overlap_threshold=egh_overlap_threshold, with_num_peaks=True)
 
     if peak_positions is None:
-        return {'num_components': 2, 'proportions': [1, 1]}
+        return RecommendedOptions({'num_components': 2, 'proportions': [1, 1]}, reasons=[
+            "no peak found by the EGH peeling: 2 components with equal areas (proportions) are a fallback guess"])
 
     if is_overlapping:
-        opts = {'num_components': n, 'proportions': [1] * n}
+        opts = RecommendedOptions({'num_components': n, 'proportions': [1] * n})
+        if n == 1:
+            opts.reasons.append(
+                f"{num_peaks} overlapping EGH peaks (spacing/sigma_sum < {egh_overlap_threshold}) are taken as one component: "
+                "the whole curve is fitted as one (proportions=[1] is trivial)")
+        else:
+            opts.reasons.append(
+                f"{num_peaks} EGH peaks found, merged into {n} components where their spacing/sigma_sum is < {egh_overlap_threshold}: "
+                "an equal-area split (proportions) is used instead of peak positions; the component parameters are less certain")
     else:
-        opts = {'num_components': n, 'xr_peakpositions': [int(p) for p in peak_positions]}   # a list, like quick_decomposition takes it
+        opts = RecommendedOptions({'num_components': n, 'xr_peakpositions': [int(p) for p in peak_positions]})   # a list, like quick_decomposition takes it
+        opts.reasons.append(
+            f"{n} well-separated peak(s) found at frames {opts['xr_peakpositions']}: one component per peak")
 
-    if detect_interparticle and _has_interparticle_effects(
-            xr_data, suppression_threshold=lowq_suppression_threshold):
-        opts['ranks'] = [2] * n
+    if detect_interparticle:
+        ratio = _interparticle_suppression_ratio(xr_data)
+        if ratio is not None and ratio < lowq_suppression_threshold:
+            opts['ranks'] = [2] * n
+            opts.reasons.append(
+                f"ranks={opts['ranks']}: the lowest-q intensity is {ratio:.2f} of the Guinier extrapolation "
+                f"(< {lowq_suppression_threshold}), which suggests a repulsive interparticle effect")
 
     return opts
 
@@ -310,9 +360,13 @@ def restrict_to_confirmed(opts, confirmation, min_mapping_peaks=MIN_MAPPING_PEAK
     if ('xr_peakpositions' not in opts or confirmation.num_mapping_peaks < min_mapping_peaks
             or n_confirmed < 2 or n_confirmed == len(confirmation.positions)):
         return opts
-    opts = dict(opts)
+    opts = RecommendedOptions(opts, reasons=getattr(opts, 'reasons', ()))
+    omitted = [int(p) for p, c in zip(confirmation.positions, confirmation.confirmed) if not c]
     opts['num_components'] = n_confirmed
     opts['xr_peakpositions'] = [int(p) for p in confirmation.confirmed_positions]
+    opts.reasons.append(
+        f"{len(omitted)} detected peak(s) at frames {omitted} are left out: the XR/UV mapping (resting on "
+        f"{confirmation.num_mapping_peaks} peaks) does not see them within {confirmation.tolerance} frames")
     if 'ranks' in opts:
         opts['ranks'] = [2] * n_confirmed
     return opts

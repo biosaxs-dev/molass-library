@@ -32,6 +32,11 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   On the real SAMPLE3 the result is practically unchanged (Guinier Rg 34.28 and 34.30 Å).
 
 ### Added
+- **`recommend_decomposition_options()` says why** (#433). The returned dict (now a `RecommendedOptions`, a `dict` subclass: same keys, `quick_decomposition(**opts)` unchanged)
+  has a `reasons` attribute with one plain sentence per decision, and `opts.explain()` joins them, e.g. for SAMPLE3 "3 overlapping EGH peaks (spacing/sigma_sum < 1.3) are
+  taken as one component: the whole curve is fitted as one (proportions=[1] is trivial)" and "ranks=[2]: the lowest-q intensity is 0.81 of the Guinier extrapolation (< 0.95), ...".
+  `proportions` with one component is trivial, with several an equal-area split of less certain parameters; the docstring now says so per key.
+  `confirm_with_uv=True` adds the peaks it left out.
 - **`decomposition.second_direction_report(frames=None)`** (#417; `molass.LowRank.second_direction_report(qv, M, E, frames)` on arrays): what is the second direction of a rank-2 matrix, a pure c^2 term
   of one species (an interparticle effect) or another time profile (a second species, composition drift, aggregation, a baseline error)? SRR, SCD and SNR2 cannot tell them apart (the same
   2-dimensional subspace); the report reads the structure inside it from the data alone (no UV curve, no structure-factor model, no known concentration curve): **SNR2** as a gate (below 3 nothing

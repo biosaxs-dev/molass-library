@@ -1354,8 +1354,16 @@ class SecSaxsData(DidYouMeanMixin):
 
         Returns
         -------
-        dict
-            Keyword arguments for ``quick_decomposition()``.
+        RecommendedOptions
+            A dict of keyword arguments for ``quick_decomposition()`` (the keys are as before) with the
+            sentences that say why in its ``reasons`` attribute; ``opts.explain()`` prints them. What the
+            keys mean: ``num_components`` is the count the EGH peeling gives after merging overlapping
+            peaks; ``xr_peakpositions`` (well-separated peaks) pins the components to those frames;
+            ``proportions`` (overlapping peaks, or no peak found) is an equal-area split, which for
+            ``num_components = 1`` is trivial (one component fitted to the whole curve) and for more
+            components a less certain start; ``ranks`` is ``[2, ...]`` when the lowest-q intensity is
+            suppressed (a repulsive interparticle effect is suspected). The sentences are not updated
+            when the options are edited afterwards.
 
         See also
         --------
