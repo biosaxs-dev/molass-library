@@ -112,12 +112,60 @@ class ComponentCurve:
         """
         Returns the parameters of the component curve.
 
+        What the positions mean depends on the elution model: see :meth:`param_dict` for the names.
+
         Returns
         -------
         array-like
             The parameters of the component curve.
         """
         return self.params
+
+    # the names of ``params`` by position; a subclass sets its own (EGH here), SDM chooses per variant in param_names()
+    PARAM_NAMES = ('H', 'tR', 'sigma', 'tau')
+
+    def param_names(self):
+        """The names of the parameters by position, as a tuple (``('H', 'tR', 'sigma', 'tau')`` for EGH)."""
+        return tuple(self.PARAM_NAMES)
+
+    def param_dict(self):
+        """The parameters by name, ``{'H': ..., 'tR': ..., 'sigma': ..., 'tau': ...}`` for EGH.
+
+        The meaning of a position depends on the elution model (``params[3]`` is ``tau`` for EGH but ``b``
+        for EDM), so read a parameter by name where the model matters. The names are the model's own:
+        EDM ``t0, u, a, b, e, Dz, c_inj``; LKM ``Pe, t0, k_MT, R, c_inj``; GRM
+        ``Pe, t0, R_p, D_eff, a_star, F_ratio, k_ext, R, c_inj``; SDM the arguments of its PDF.
+        For a model-independent measure of asymmetry use :meth:`skewness`.
+
+        Returns
+        -------
+        dict
+            Parameter name -> value, in the order of ``get_params()``.
+        """
+        names = self.param_names()
+        values = np.asarray(self.get_params(), dtype=float).ravel()
+        if len(names) != len(values):
+            raise ValueError(f"{type(self).__name__} has {len(values)} parameters but {len(names)} names {names}")
+        return dict(zip(names, (float(v) for v in values)))
+
+    def _named_param(self, name, meaning):
+        names = self.param_names()
+        if name not in names:
+            raise AttributeError(
+                f"a {self.model!r} component curve has no parameter {name!r} ({meaning}); its parameters are {names}. "
+                f"Use skewness() for the asymmetry of any model.")
+        return self.param_dict()[name]
+
+    @property
+    def tau(self):
+        """The EGH asymmetry parameter (negative: fronting). Only the EGH model has it: AttributeError otherwise."""
+        return self._named_param('tau', 'the EGH asymmetry')
+
+    @property
+    def b(self):
+        """The EDM isotherm curvature (negative: fronting; large values are normal, the shape depends on ``b * c_inj``).
+        Only the EDM model has it: AttributeError otherwise."""
+        return self._named_param('b', 'the EDM isotherm curvature')
 
     def get_peak_top_x(self):
         """

@@ -48,6 +48,8 @@ class EdmComponentCurve(ComponentCurve):
     params : tuple
         The parameters of the EDM column (N, T, me, mp, x0,
     """
+    PARAM_NAMES = ('t0', 'u', 'a', 'b', 'e', 'Dz', 'c_inj')
+
     def __init__(self, x, params, model='edm'):
         """
         Initializes the EDM component curve.

@@ -46,6 +46,7 @@ class GrmComponentCurve(ComponentCurve):
     """
 
     model = 'grm'
+    PARAM_NAMES = ('Pe', 't0', 'R_p', 'D_eff', 'a_star', 'F_ratio', 'k_ext', 'R', 'c_inj')
 
     def __init__(self, x, Pe, t0, R_p, D_eff, a_star, F_ratio, k_ext, R, c_inj, rg=None, t_inj=1.0):
         from molass.SEC.Models.GrmLinear import grm_pdf

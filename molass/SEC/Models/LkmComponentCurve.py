@@ -35,6 +35,7 @@ class LkmComponentCurve(ComponentCurve):
     """
 
     model = 'lkm'
+    PARAM_NAMES = ('Pe', 't0', 'k_MT', 'R', 'c_inj')
 
     def __init__(self, x, Pe, t0, k_MT, R, c_inj, rg=None, t_inj=1.0):
         """

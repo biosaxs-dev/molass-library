@@ -42,6 +42,10 @@ class UvComponentCurve(ComponentCurve):
         self.scale = scale
         self.model = getattr(xr_ccurve, 'model', 'egh')  # inherit model type from XR curve
 
+    def param_dict(self):
+        raise AttributeError("a UV component curve is the XR curve mapped and scaled: it has no parameters of its own; "
+                             "use .xr_ccurve.param_dict()")
+
     def get_y(self, x=None):
         """
         Returns the y values for the given x values.

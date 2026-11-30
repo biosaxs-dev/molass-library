@@ -126,9 +126,11 @@ class SdmComponentCurve(ComponentCurve):
             t0 = x0 - tI
             if column.rt_dist == 'exponential':
                 self.params = (1.0, N, T, me, mp, mu, sigma, rg, N0, t0)
+                self._param_names = ('scale', 'N', 'T', 'me', 'mp', 'mu', 'sigma', 'Rg', 'N0', 't0')
                 self._pdf_func = sdm_lognormal_pore_pdf
             else:
                 self.params = (1.0, N, T, k, me, mp, mu, sigma, rg, N0, t0)
+                self._param_names = ('scale', 'N', 'T', 'k', 'me', 'mp', 'mu', 'sigma', 'Rg', 'N0', 't0')
                 self._pdf_func = sdm_lognormal_pore_gamma_pdf_fast
         else:
             # params: (N, T, me, mp, x0, tI, N0, poresize, timescale, k)
@@ -143,12 +145,18 @@ class SdmComponentCurve(ComponentCurve):
             t0 = x0 - tI
             if column.rt_dist == 'exponential':
                 self.params = (ni, ti, N0, t0, timescale)
+                self._param_names = ('npi', 'tpi', 'N0', 't0', 'timescale')
                 self._pdf_func = sdm_monopore_pdf
             else:
                 theta = ti / k  # Gamma scale: mean = k*theta = ti
                 self.params = (ni, k, theta, N0, t0, timescale)
+                self._param_names = ('npi', 'k', 'theta', 'N0', 't0', 'timescale')
                 self._pdf_func = sdm_monopore_gamma_pdf
         self.scale = scale
+
+    def param_names(self):
+        """The names of ``params`` by position (the arguments of the PDF; they depend on the pore and residence-time variants)."""
+        return self._param_names
     
     def get_y(self, x=None):
         """

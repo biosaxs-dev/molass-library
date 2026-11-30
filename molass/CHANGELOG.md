@@ -32,6 +32,10 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   On the real SAMPLE3 the result is practically unchanged (Guinier Rg 34.28 and 34.30 Å).
 
 ### Added
+- **Named access to component-curve parameters** (#432). The meaning of `params[3]` depends on the model (`tau` for EGH, the isotherm curvature `b` for EDM), so reading it by
+  position is right for one and silently wrong for the other. `ccurve.param_dict()` gives `{name: value}` with the model's own names (EGH `H, tR, sigma, tau`; EDM `t0, u, a, b, e, Dz, c_inj`;
+  LKM, GRM and the four SDM variants the arguments of their PDFs), `ccurve.param_names()` the names, and `ccurve.tau` / `ccurve.b` read those two parameters and raise an
+  `AttributeError` that names the model's parameters (and points to `skewness()`) where the model has none. `get_params()` is unchanged. A UV component curve points to its `xr_ccurve`.
 - **`recommend_decomposition_options()` says why** (#433). The returned dict (now a `RecommendedOptions`, a `dict` subclass: same keys, `quick_decomposition(**opts)` unchanged)
   has a `reasons` attribute with one plain sentence per decision, and `opts.explain()` joins them, e.g. for SAMPLE3 "3 overlapping EGH peaks (spacing/sigma_sum < 1.3) are
   taken as one component: the whole curve is fitted as one (proportions=[1] is trivial)" and "ranks=[2]: the lowest-q intensity is 0.81 of the Guinier extrapolation (< 0.95), ...".
