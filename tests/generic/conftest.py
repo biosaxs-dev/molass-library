@@ -19,6 +19,7 @@ FAST_MODULES = {
     "010_DataObjects/test_030_did_you_mean",
     "010_DataObjects/test_040_peak_shape_431",
     "020_DataUtils/test_020_DropboxSync",
+    "020_DataUtils/test_030_inventory_430",
     "110_Trimming/test_020_anomaly_handler",
     "130_Mapping/test_020_peak_matcher",
     "130_Mapping/test_030_subframe_peaks",

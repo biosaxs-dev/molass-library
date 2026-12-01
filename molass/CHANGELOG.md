@@ -14,6 +14,10 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 ## Unreleased
 
 ### Changed (behavior)
+- **`walk_folders` applies its `filter` now** (#430). The rejection branch was a no-op (`yield from []` without `return`) and the recursion did not pass `filter` on, so excluded folders were
+  returned anyway; and `default_filter` returned the opposite of its documentation, so `_micro` folders were the only thing it kept. A rejected folder (with everything below it) is now skipped,
+  a custom `filter` is passed on in the recursion, and `default_filter` excludes `_micro` folders as documented. On a local collection of 207 top-level folders, `walk_folders` returns 261
+  folders instead of 264 (the three `_micro` ones are gone); the analysis outputs it still returns are the point of `inventory()` below.
 - **Bounded LRF no longer clips B(q) below `b1 = pi/R`** (#411). `coerce_bounds` (and so `apply_bounded_lrf` and
   `Decomposition` with `xr_ranks=[2]`) applies the envelope `1/(q*L*R)^2` only for `q >= pi/R`; below that the plain
   rank-2 A(q) and B(q) are kept. The envelope is the large-x asymptote of the hard-sphere function, not a bound at low q,
@@ -32,6 +36,11 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   On the real SAMPLE3 the result is practically unchanged (Guinier Rg 34.28 and 34.30 Å).
 
 ### Added
+- **A data-set inventory from the file listing only** (#430). `molass.DataUtils.inventory(root, depth=4, exclude=DEFAULT_EXCLUDE, min_frames=90)` answers "what are the measurement folders
+  under this root?" without loading anything (milliseconds per row, against seconds for a `SecSaxsData` load): one row per folder with at least 11 `.dat` files, with `folder`, a file-name-safe
+  `id`, `n_frames`, `has_uv` (a `.txt`/`.mtd` file in the folder or a `spectra` folder next to it; the loader decides in the end) and `excluded_reason` (`None` for a measurement; an excluded
+  name part such as `analysis`, `averaged`, `-stain`, `_original`, `CirAve` — the legacy serial walker's rules, `DEFAULT_EXCLUDE` — or too few frames). On the local collection the rules keep
+  257 of 341 candidates, reproducing the hand-written inventory of molass-researcher experiment 68 exactly up to its author-excluded sets.
 - **A model-free main-peak shape summary** (#431). `curve.peak_shape()` (XR and UV i-curves; shorthand `ssd.xr.peak_shape()` / `ssd.uv.peak_shape()`, optional `pickat`) returns a `dict`
   (one-line `repr`) for the main peak — the tallest major peak, read inside the window from the valley to the neighbouring major peak on each side: `apex`, `height`, `snr` (height over the
   noise scale of the curve; below about 20 the shape is not reliable), `window`, the half-height asymmetry `As50` and `As10` (the half-width behind the apex over the one in front, at 50 % and

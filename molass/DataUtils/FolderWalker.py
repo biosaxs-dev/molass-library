@@ -42,7 +42,7 @@ def default_filter(folder):
     bool
         True if the folder is wanted, False otherwise.
     """
-    return folder.find('_micro') > 0
+    return folder.find('_micro') < 0
 
 def walk_folders(folder, level=0, depth=3, iswanted=default_iswanted, filter=default_filter):
     """Walk through folders up to a certain depth and yield those that are wanted.
@@ -58,16 +58,20 @@ def walk_folders(folder, level=0, depth=3, iswanted=default_iswanted, filter=def
     iswanted : function, optional
         A function that takes a list of nodes and returns True if the folder is wanted (default is default_iswanted).
     filter : function, optional
-        A function that takes a folder path and returns True if the folder should be excluded (default is default_filter).
+        A function that takes a folder path and returns False if the folder (with everything below it)
+        should be excluded (default is default_filter, which excludes '_micro' folders).
 
     Yields
     ------
     str
         The path of the wanted folder.
+
+    See Also
+    --------
+    molass.DataUtils.inventory : the folders as rows with frame counts, UV presence and exclusion reasons.
     """
     if not filter(folder):
-        # see https://stackoverflow.com/questions/6266561/how-to-write-python-generator-function-that-never-yields-anything
-        yield from []
+        return      # the folder and everything below it is excluded (molass-library#430)
     
     nodes = os.listdir(folder)
     if iswanted(nodes):
@@ -78,4 +82,4 @@ def walk_folders(folder, level=0, depth=3, iswanted=default_iswanted, filter=def
                 path = os.path.join(folder, node)
                 if os.path.isdir(path):
                     # see https://stackoverflow.com/questions/38254304/python-can-generators-be-recursive
-                    yield from walk_folders(path, level=level+1, depth=depth, iswanted=iswanted)
+                    yield from walk_folders(path, level=level+1, depth=depth, iswanted=iswanted, filter=filter)
