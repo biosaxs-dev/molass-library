@@ -32,6 +32,14 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   On the real SAMPLE3 the result is practically unchanged (Guinier Rg 34.28 and 34.30 Å).
 
 ### Added
+- **A model-free main-peak shape summary** (#431). `curve.peak_shape()` (XR and UV i-curves; shorthand `ssd.xr.peak_shape()` / `ssd.uv.peak_shape()`, optional `pickat`) returns a `dict`
+  (one-line `repr`) for the main peak — the tallest major peak, read inside the window from the valley to the neighbouring major peak on each side: `apex`, `height`, `snr` (height over the
+  noise scale of the curve; below about 20 the shape is not reliable), `window`, the half-height asymmetry `As50` and `As10` (the half-width behind the apex over the one in front, at 50 % and
+  10 % of the height; below 1: fronting; `None` when the curve does not fall below that level inside the window), `width50`/`width10`, and the moment `skewness` between the 10 % points. The
+  curve is median-filtered (7 frames) before the apex search so that a one-frame spike is not taken as the apex. Why: the only fronting handle was the `tau` of an EGH component, and a
+  recommended decomposition often carries the asymmetry in extra components, so `tau` reads about 0 for clearly fronting peaks (5 of 13 author-picked fronting sets in molass-researcher
+  experiment 68; e.g. 20230303/HasA: As50 0.47 in XR and UV, two components with `tau` 0.01 and 0.00). Validated against the reference implementation (`68e_focus.py`): SAMPLE3 As50 0.55-0.56
+  in XR and UV, 20230303/HasA 0.47, 20171203 0.77-0.84.
 - **A fit-quality verdict for every decomposition, and `upgrade()` warns when the new model fits much worse** (#427). A model upgrade could return a bad fit without any signal, and the failure
   then showed up somewhere else (`upgrade('edm')` on 20180526/OAGI: a collapsed component whose first symptom was "SVD did not converge" in the rank-2 step, #426). `decomposition.fit_quality()`
   returns a `dict` (one-line `repr`) with the relative residual of the component curves against the XR elution curve, the same for the decomposition this one was upgraded from (`source_decomp`,

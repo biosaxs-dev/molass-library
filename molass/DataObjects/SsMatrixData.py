@@ -199,6 +199,29 @@ class SsMatrixData(DidYouMeanMixin):
             self.moment = EghMoment(icurve)
         return self.moment
 
+    def peak_shape(self, pickat=None):
+        """md.peak_shape(pickat=None)
+
+        A model-free shape summary of the main peak of the i-curve (molass-library#431):
+        shorthand for ``get_icurve(pickat).peak_shape()``, e.g. ``ssd.xr.peak_shape()``
+        or ``ssd.uv.peak_shape()``. See :meth:`molass.DataObjects.Curve.Curve.peak_shape`
+        for the keys (``apex``, ``height``, ``snr``, ``window``, ``As50``, ``As10``,
+        ``width50``, ``width10``, ``skewness``).
+
+        Parameters
+        ----------
+        pickat : float, optional
+            Where to pick the i-curve; the data type's default when None
+            (XR: the default q, UV: the default wavelength).
+
+        Returns
+        -------
+        PeakShape
+            See :class:`molass.Peaks.PeakShape.PeakShape`.
+        """
+        icurve = self.get_icurve() if pickat is None else self.get_icurve(pickat)
+        return icurve.peak_shape()
+
     def set_baseline_method(self, method):
         """Set the baseline method for this data object."""
         self.baseline_method = method

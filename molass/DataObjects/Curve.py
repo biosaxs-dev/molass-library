@@ -134,6 +134,45 @@ class Curve(DidYouMeanMixin):
         peaks = self.get_peaks(**kwargs)
         return len(peaks)
 
+    def peak_shape(self):
+        """
+        A model-free shape summary of the main peak (molass-library#431).
+
+        The ``tau`` of a recommended decomposition can read about 0 for a clearly
+        fronting peak when extra components carry the asymmetry; the half-height
+        asymmetry of the curve itself does not depend on how many components were
+        chosen. The curve is median-filtered (7 frames, so that a one-frame spike
+        is not taken as the apex) and smoothed; the main peak is the tallest major
+        peak, read inside the window from the valley to the neighbouring major
+        peak on each side.
+
+        Also available as ``ssd.xr.peak_shape()`` / ``ssd.uv.peak_shape()``.
+
+        Returns
+        -------
+        PeakShape
+            A ``dict`` (:class:`~molass.Peaks.PeakShape.PeakShape`, one-line ``repr``) with
+
+            - ``apex``, ``height``, ``snr``: the apex x, the smoothed height there, and the
+              height over the noise scale of the curve (below about 20 the shape values
+              are not reliable);
+            - ``window``: the main-peak window ``(x_left, x_right)``;
+            - ``As50``, ``As10``: the half-width behind the apex over the half-width in
+              front of it at 50 % and 10 % of the height (below 1: fronting);
+            - ``width50``, ``width10``: the full widths at those levels;
+            - ``skewness``: the moment skewness between the 10 % points (negative: fronting).
+
+        Examples
+        --------
+        ::
+
+            shape = ssd.xr.get_icurve().peak_shape()
+            if shape['As50'] is not None and shape['As50'] < 1:
+                print(f"the main peak is front-skewed: As50 = {shape['As50']:.2f}")
+        """
+        from molass.Peaks.PeakShape import peak_shape_impl
+        return peak_shape_impl(self)
+
     def get_moment(self):
         """Get the moment of the curve.
 

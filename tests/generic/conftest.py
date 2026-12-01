@@ -17,6 +17,7 @@ FAST_MODULES = {
     "007_Options/test_020_progress_switch_375",
     "010_DataObjects/test_020_RgCurve_i0",
     "010_DataObjects/test_030_did_you_mean",
+    "010_DataObjects/test_040_peak_shape_431",
     "020_DataUtils/test_020_DropboxSync",
     "110_Trimming/test_020_anomaly_handler",
     "130_Mapping/test_020_peak_matcher",
