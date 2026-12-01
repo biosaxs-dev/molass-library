@@ -13,6 +13,7 @@ Reference for the test datasets included in the `molass_data` package (`SAMPLE1`
 | SAMPLE4 | **simulated** | 220 | 773 | 0.0073 – 0.4075 | 3 | Three overlapping species with a small Rg drop (molass_data 0.6.0 and later) |
 | SAMPLE5 | BSA | — | — | — | — | Measured; minor components |
 | PROTEINS5 (`molass_benchmarks`) | five proteins | 1400 | 1074 | — | 5 | Measured mixture of known composition (was SAMPLE6 of molass_data 0.5.0) |
+| OAGI_INTERPARTICLE (`molass_benchmarks` 0.2.0) | OA + GI | 372 | 775 | 0.0075 – 0.4192 | 2 (hint) | Measured; a second, less clear interparticle case next to SAMPLE3 (`20180526/OAGI`) |
 | FOLDUNFOLD_CONTINUUM (`molass_benchmarks`) | **simulated** | 220 | 773 | 0.0073 – 0.4075 | — | Continuum of fold/unfold species, Rg 52 to 26 Å |
 | FOLDUNFOLD_DISCRETE (`molass_benchmarks`) | **simulated** | 220 | 773 | 0.0073 – 0.4075 | 3 | Three discrete fold/unfold species, Rg 47 / 34 / 22 Å |
 
@@ -60,11 +61,12 @@ Reference for the test datasets included in the `molass_data` package (`SAMPLE1`
 Data of known composition, kept out of `molass_data` to keep that package small.
 
 - **`PROTEINS5`**: measured mixture of five proteins (`20191006_proteins5`); formerly `SAMPLE6` of `molass_data` 0.5.0. Used by the library's peak-matching test (mapping of five peaks).
+- **`OAGI_INTERPARTICLE`** (`molass_benchmarks` 0.2.0): measured mixture of ovalbumin and glucose isomerase (`20180526/OAGI`), the second measured data set for interparticle effects next to `SAMPLE3`; same q grid, 372 frames, UV 318 × 745. The Ranks hint is `[2, 2]` (lowest-q intensity 0.91 of the Guinier extrapolation, `SAMPLE3`: 0.81) but `second_direction_report()` does not confirm it (SNR2 1.3 – 2.8 in the main peak), so it tests behaviour under mixed evidence. The main peak fronts (As50 0.56, as in `SAMPLE3`) and the quick EGH decomposition has a fronting first component. It exposed #426 (EDM upgrade collapse) and #427 (no warning for a much worse upgrade); see the README of `molass_benchmarks`.
 - **`FOLDUNFOLD_CONTINUUM`**: simulated; fast-exchange mix of a folded sphere and an unfolded Gaussian chain whose unfolded fraction falls along the elution; one peak with a trailing shoulder (`simulate_sample4_like("fold_unfold_continuum")`).
 - **`FOLDUNFOLD_DISCRETE`**: simulated control; three discrete fold/unfold species (`simulate_sample4_like("fold_unfold_discrete")`); `get_continuity_report()` reports it as `discrete`.
 
 ```python
-from molass_benchmarks import PROTEINS5, FOLDUNFOLD_CONTINUUM, FOLDUNFOLD_DISCRETE
+from molass_benchmarks import PROTEINS5, OAGI_INTERPARTICLE, FOLDUNFOLD_CONTINUUM, FOLDUNFOLD_DISCRETE
 ```
 
 ## Usage
