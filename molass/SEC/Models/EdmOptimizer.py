@@ -39,26 +39,11 @@ def _pins_tailing_b(kwargs):
         raise ValueError(f"tailing_b must be 'zero' or 'free', not {mode!r}")
     return mode == 'zero'
 
-COLLAPSE_FLOOR = 1e-3         # a component curve below this fraction of the data peak counts as zero
-COLLAPSE_RATIO = 0.05         # ... and so does one below this fraction of its EGH component's peak (collapsed: 0.00-0.03, the lowest of the healthy fits of 38 data sets: 0.08)
-COLLAPSE_RESIDUAL = 0.5       # curves with a relative residual above this explain less than 75 % of the data: no fit
-T0_RESTART_FACTORS = (0.9, 0.5, 0.0)    # shared t0 starts as fractions of the first EGH peak frame, tried when the default start collapses
+# Collapse detection (molass-library#426): the constants and _collapsed_arrays moved to
+# molass.LowRank.FitQuality (shared with fit_quality(), molass-library#427), imported here for the existing callers.
+from molass.LowRank.FitQuality import COLLAPSE_FLOOR, COLLAPSE_RATIO, COLLAPSE_RESIDUAL, _collapsed_arrays
 
-def _collapsed_arrays(cy_list, y, ref_heights=None):
-    """Whether the component curves (arrays) are collapsed: one is not finite, negligible against the data peak or (with ``ref_heights``, the peak heights
-    of the EGH components they replace) against its own EGH component, or together they explain too little."""
-    y = np.asarray(y, dtype=float)
-    ymax = float(np.max(np.abs(y)))
-    total = np.zeros_like(y)
-    for k, cy in enumerate(cy_list):
-        cy = np.asarray(cy, dtype=float)
-        if not np.all(np.isfinite(cy)):
-            return True
-        peak = float(np.max(np.abs(cy)))
-        if peak < COLLAPSE_FLOOR * ymax or (ref_heights is not None and peak < COLLAPSE_RATIO * float(ref_heights[k])):
-            return True
-        total = total + cy
-    return float(np.linalg.norm(total - y) / max(np.linalg.norm(y), 1e-300)) > COLLAPSE_RESIDUAL
+T0_RESTART_FACTORS = (0.9, 0.5, 0.0)    # shared t0 starts as fractions of the first EGH peak frame, tried when the default start collapses
 
 def _edm_collapsed(curves, x, y, ref_heights=None):
     """Whether an EDM fit is collapsed (molass-library#426): a component curve is zero, not finite or negligible, or the curves explain almost nothing of ``y``.

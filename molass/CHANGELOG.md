@@ -32,6 +32,15 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   On the real SAMPLE3 the result is practically unchanged (Guinier Rg 34.28 and 34.30 Å).
 
 ### Added
+- **A fit-quality verdict for every decomposition, and `upgrade()` warns when the new model fits much worse** (#427). A model upgrade could return a bad fit without any signal, and the failure
+  then showed up somewhere else (`upgrade('edm')` on 20180526/OAGI: a collapsed component whose first symptom was "SVD did not converge" in the rank-2 step, #426). `decomposition.fit_quality()`
+  returns a `dict` (one-line `repr`) with the relative residual of the component curves against the XR elution curve, the same for the decomposition this one was upgraded from (`source_decomp`,
+  normally the EGH fit) and the ratio, per component its peak height against the source component it replaces (collapsed fits are 0.00-0.03, healthy ones 0.08 and more), whether every curve is
+  finite, and a verdict: `'ok'`, `'poor'` (the residual is at least 3 times the source fit's and at least 0.15 — a provisional rule from the EDM upgrades of 38 local data sets, median ratio 1.11,
+  90th percentile 1.82, the three poor fits 0.244/0.072, 0.478/0.143 and 0.201/0.064) or `'failed'` (a component curve is collapsed or not finite, the #426 detection, now shared in
+  `molass.LowRank.FitQuality`). `upgrade()` (every model) issues a `UserWarning` with the numbers and the suggestion (another `num_components` or other peak positions, or stay with the source
+  decomposition) when the verdict is `'poor'` or `'failed'`, and `plot_components()` appends the verdict to the `'auto'` title when it is not `'ok'`. Example: the OAGI EDM fit (residual 0.20
+  against 0.064: the second peak is missed, the first is described by both components) now says so at the upgrade instead of failing later.
 - **Named access to component-curve parameters** (#432). The meaning of `params[3]` depends on the model (`tau` for EGH, the isotherm curvature `b` for EDM), so reading it by
   position is right for one and silently wrong for the other. `ccurve.param_dict()` gives `{name: value}` with the model's own names (EGH `H, tR, sigma, tau`; EDM `t0, u, a, b, e, Dz, c_inj`;
   LKM, GRM and the four SDM variants the arguments of their PDFs), `ccurve.param_names()` the names, and `ccurve.tau` / `ccurve.b` read those two parameters and raise an

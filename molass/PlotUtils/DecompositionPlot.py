@@ -245,6 +245,12 @@ def plot_components_impl(decomposition, **kwargs):
     title = kwargs.get('title', 'auto')
     if title == 'auto':
         title = make_auto_title(decomposition)
+        try:
+            quality = decomposition.fit_quality()
+            if quality['verdict'] != 'ok':
+                title = f"{title} | fit quality: {quality['verdict']}"
+        except Exception:
+            pass    # the verdict is cosmetic here: it must not break the plot (molass-library#427)
     if title is not None:
         fig.suptitle(title)
 

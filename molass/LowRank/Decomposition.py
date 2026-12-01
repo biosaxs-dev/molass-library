@@ -1018,6 +1018,44 @@ class Decomposition(DidYouMeanMixin):
         from molass.LowRank.ComponentReliability import is_component_reliable
         return is_component_reliable(self, index, threshold=threshold)
 
+    def fit_quality(self):
+        """
+        How well the component curves fit the XR elution curve, with a verdict (molass-library#427).
+
+        A model upgrade can return a bad fit without failing: the residual is just large
+        (e.g. the second peak missed, or a component collapsed to zero). This method makes
+        that visible; :meth:`upgrade` warns with it when the verdict is ``'poor'`` or
+        ``'failed'``, and :meth:`plot_components` shows the verdict in the ``'auto'`` title
+        when it is not ``'ok'``.
+
+        Returns
+        -------
+        FitQuality
+            A ``dict`` (:class:`~molass.LowRank.FitQuality.FitQuality`, one-line ``repr``) with
+
+            - ``rel_residual``: the relative residual of the component curves against the
+              XR elution curve;
+            - ``source_rel_residual``, ``residual_ratio``: the same for the decomposition
+              this one was upgraded from (``source_decomp``, normally the EGH fit) and the
+              ratio; ``None`` when this is not an upgrade result;
+            - ``height_ratios``: per component, its peak height against the source component
+              it replaces (collapsed fits are 0.00-0.03, healthy ones 0.08 and more);
+            - ``finite``: whether every component curve is finite;
+            - ``verdict``: ``'ok'``, ``'poor'`` (the residual is at least 3 times the source
+              fit's and at least 0.15; a provisional rule) or ``'failed'`` (a component curve
+              is collapsed or not finite, molass-library#426).
+
+        Examples
+        --------
+        ::
+
+            edm_decomp = decomposition.upgrade('EDM')
+            edm_decomp.fit_quality()
+            # fit quality: poor (relative residual 0.244 = 3.39 x the source fit's 0.072; ...)
+        """
+        from molass.LowRank.FitQuality import fit_quality_impl
+        return fit_quality_impl(self)
+
     def plot_components(self, **kwargs):
         """decomposition.plot_components(title=None, fig=None, axes=None, **kwargs)
 
@@ -1029,7 +1067,9 @@ class Decomposition(DidYouMeanMixin):
             Super title of the plot. Default ``'auto'`` generates one
             identifying the dataset (its folder name), the model and how the
             decomposition was made (quick decomposition, model upgrade, or
-            rigorous optimization with its solver). Pass a string to use your
+            rigorous optimization with its solver), and appends the
+            :meth:`fit_quality` verdict when it is not ``'ok'``
+            (molass-library#427). Pass a string to use your
             own title, or ``None`` for no title.
         row_labels : bool, optional
             If True, show the leftmost column with the "UV" / "XR" row labels.
@@ -1799,6 +1839,15 @@ class Decomposition(DidYouMeanMixin):
         -------
         result : Decomposition
             A new Decomposition object with optimized components.
+
+        Warns
+        -----
+        UserWarning
+            When the new fit is much worse than the decomposition it replaces
+            (``fit_quality()`` verdict ``'poor'``: relative residual at least 3 times the
+            source fit's and at least 0.15) or collapsed/not finite (``'failed'``), with the
+            numbers and the suggestion (another ``num_components`` or other peak positions,
+            or stay with the source decomposition). See molass-library#427.
         """
         if debug:
             import molass.SEC.ModelFactory
@@ -1811,9 +1860,12 @@ class Decomposition(DidYouMeanMixin):
         sec_model = create_model(model, debug=debug)
         from molass.Global.Quiet import quiet_legacy
         with quiet_legacy(debug):
-            return sec_model.optimize_decomposition(self, rgcurve=rgcurve,
-                                                    model_params=model_params,
-                                                    debug=debug, **kwargs)
+            new_decomp = sec_model.optimize_decomposition(self, rgcurve=rgcurve,
+                                                          model_params=model_params,
+                                                          debug=debug, **kwargs)
+        from molass.LowRank.FitQuality import warn_if_poor_fit
+        warn_if_poor_fit(new_decomp)    # UserWarning when the new fit is poor or failed (molass-library#427)
+        return new_decomp
 
     def optimize_with_model(self, model_name, rgcurve=None, model_params=None, debug=False, **kwargs):
         """Deprecated. Use :meth:`upgrade` instead."""
