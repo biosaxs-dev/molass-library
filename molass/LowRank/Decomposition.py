@@ -1152,10 +1152,14 @@ class Decomposition(DidYouMeanMixin):
 
     def update_xr_ranks(self, ranks, debug=False):
         """
-        Update the ranks for the X-ray data.
+        Update the per-component ranks for the X-ray data.
 
-        Default ranks are one for each component which means that interparticle interactions are not considered.
-        This method allows the user to set different ranks for each component.
+        The number of components is fixed by the decomposition; this method
+        changes their ranks, not their number. The default rank is one per
+        component (no interparticle correction). A rank of two requests the
+        interparticle correction for that component. The SVD denoising rank
+        normally uses the sum of the component ranks; it is not the component
+        count or evidence by itself for an interparticle effect.
 
         Also invalidates ``guinier_objects``, ``bounded_lrf_info``, and any
         cached Kratky shape-match result (see :meth:`get_kratky_shape_match`), since
@@ -1277,6 +1281,36 @@ class Decomposition(DidYouMeanMixin):
         """
         from molass.LowRank.Rank2Report import build_rank2_report
         return build_rank2_report(self)
+
+    def recommend_ranks(self, with_r1=True):
+        """
+        Recommend, per component, whether the interparticle (rank 2) correction is supported (molass-library#434).
+
+        The number of components is taken as given; each component gets one of four levels: ``'recommended'`` (a matched filter of the c^2 structure factor fits a
+        low-q depression with a physical correlation length), ``'possible'`` (only the Guinier-region rule fires: check for overlap or other artefacts), ``'rank 1'`` and
+        ``'undetermined'`` (the Guinier Rg for the size guard is missing). See :mod:`molass.LowRank.RecommendRanks` for the rules, the evidence and the limits.
+
+        Parameters
+        ----------
+        with_r1 : bool
+            Also run the Guinier-region rule (rank 1 against rank 2 of every component, about 5 s per component; ``xr_ranks`` is changed temporarily and restored).
+
+        Returns
+        -------
+        molass.LowRank.RecommendRanks.RankRecommendation
+            A ``dict`` keyed by the component index; ``.levels``, ``.ranks`` (2 for 'recommended' only, for :meth:`update_xr_ranks`); its ``repr`` is a short text.
+
+        Example
+        -------
+        ::
+
+            decomp = ssd.quick_decomposition(1)
+            rec = decomp.recommend_ranks()
+            print(rec)
+            decomp.update_xr_ranks(rec.ranks)
+        """
+        from molass.LowRank.RecommendRanks import recommend_ranks
+        return recommend_ranks(self, with_r1=with_r1)
 
     def second_direction_report(self, frames=None):
         """
