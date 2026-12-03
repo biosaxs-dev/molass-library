@@ -1362,7 +1362,11 @@ class Decomposition(DidYouMeanMixin):
             (``at_bound``, ``max_curve_change`` against the library curve at peak 1), the Rg of the corrected and of the uncorrected (rank 1) profile under
             two Guinier conventions (:func:`molass.Guinier.rg_conventions`) and ``warnings``; for the Bounded LRF the clipped fractions and ``L_penalized``.
             Empty when no component has rank 2. The warnings are the same texts as the ``UserWarning`` of :meth:`get_xr_matrices`, but are not lost when
-            ``warn=False`` or when the result is cached.
+            ``warn=False`` or when the result is cached; ``findings`` begins with the findings behind these warnings and then adds the ones of the comparison with rank 1. ``K`` is the strength of the best-fitting low-q ratio B/A, **not a detection statistic**: a small K is a warning, a large one is
+            not evidence of an effect. Each entry also compares the lower-q Guinier plot with rank 1 (``extensibility``: the departure of ln I below q Rg 0.7 from the line fitted in
+            q Rg 0.7-1.2 at rank 1 and corrected, and a ``status``) and its ``findings`` can name ``rank2_adds_bend`` (the correction increases that departure),
+            ``lowq_upturn``, ``components_degenerate`` (nearly collinear elution curves) and ``extensibility_unavailable`` (molass-library#435; thresholds provisional). Not included:
+            the c-regression ("is the low-q change a single-valued function of the concentration?"), which needs the concentration axis of experiment 70.
 
         Example
         -------

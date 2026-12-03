@@ -40,6 +40,10 @@ class Rank2Report(dict):
                 lines.append(f"  Rg {name}: " + "; ".join(f"{n} {v['Rg']:.2f} A" + (f" (score {v['score']:.2f}{', low' if v.get('low_score') else ''})" if v.get('score') is not None else "")
                                                          for n, v in conv.items()) + f"; spread {conv.spread:.2f} A")
             imp = r['impact']
+            ext = r.get('extensibility')
+            lines.append("  lower-q Guinier plot (ln I below q Rg 0.7 against the line from q Rg 0.7-1.2): " + (
+                "could not be compared with rank 1" if ext is None else
+                f"rank 1 {ext['d_rank1']:+.1%} -> corrected {ext['d_corrected']:+.1%} ({ext['status'].replace('_', ' ')})"))
             lines.append("  impact: Rg " + "; ".join(f"{g['convention']} {g['uncorrected']:.2f} -> {g['corrected']:.2f} A ({g['change_pct']:+.1f} %)" for g in imp['rg']))
             sh = imp['shape']
             if sh is None:
@@ -59,6 +63,79 @@ class Rank2Report(dict):
 
 HIGH_FROM = 3.5          # q*Rg from which the profile is taken as unchanged by the correction (it fades out there)
 REGIONS = (("Guinier", 0.0, 1.3), ("mid", 1.3, HIGH_FROM), ("high", HIGH_FROM, np.inf))
+BEND_MIN = 0.005         # ln units (0.5 percentage points): the same size as F2_MIN of the rank recommendation; below it the lower-q plot counts as straight
+UPTURN_MIN = 0.01        # the low-q region lies this far (ln units) above the line at rank 1: an upturn
+DEGENERATE_COND = 5.0    # condition number of the unit-norm elution curves from which the components cannot be separated
+
+
+def lower_q_extensibility(qv, P_corrected, P_uncorrected):
+    """The departure of the lower-q Guinier plot from its line, at rank 1 and with the correction (molass-library#435).
+
+    ``D`` is the mean departure of ln I below q Rg 0.7 from the line fitted in q Rg 0.7-1.2 (:func:`molass.LowRank.RecommendRanks.guinier_depth`; negative: the plot bends
+    down at the lowest q, as a repulsive interparticle effect does). Returns ``None`` when either profile has no readable Guinier region, else a dict ``d_rank1``, ``d_corrected``,
+    ``rg_rank1``, ``rg_corrected`` (fractions of the intensity, Angstrom) and ``status``: ``'adds_bend'`` (the departure grows by more than 0.5 percentage points), ``'upturn'``
+    (above the line by more than 1 % at rank 1), ``'improved'`` (a bend of rank 1 is reduced by more than 0.5 points), ``'straight'`` (both within 0.5 points) or ``'unchanged'``.
+    The thresholds are provisional (molass-researcher experiment 70).
+    """
+    from molass.LowRank.RecommendRanks import guinier_depth
+    g1, g2 = guinier_depth(qv, P_uncorrected), guinier_depth(qv, P_corrected)
+    if g1 is None or g2 is None:
+        return None
+    (rg1, d1), (rg2, d2) = g1, g2
+    if abs(d2) - abs(d1) > BEND_MIN:
+        status = 'adds_bend'
+    elif d1 > UPTURN_MIN:
+        status = 'upturn'
+    elif d1 < -BEND_MIN and abs(d1) - abs(d2) > BEND_MIN:
+        status = 'improved'
+    elif abs(d1) <= BEND_MIN and abs(d2) <= BEND_MIN:
+        status = 'straight'
+    else:
+        status = 'unchanged'
+    return dict(d_rank1=float(d1), d_corrected=float(d2), rg_rank1=float(rg1), rg_corrected=float(rg2), status=status)
+
+
+def extensibility_findings(ext, cond=None):
+    """The :class:`~molass.LowRank.Findings.Finding` records of the comparison with rank 1 (``ext`` of :func:`lower_q_extensibility`, ``cond`` the condition number of the elution curves)."""
+    from molass.LowRank.Findings import Finding
+    out = []
+    if ext is None:
+        out.append(Finding(
+            code='extensibility_unavailable',
+            text="the lower-q Guinier plot could not be compared with rank 1: fewer than 5 points below q Rg 0.7 or no reference line in q Rg 0.7-1.2",
+            plain="The lowest-q part of the Guinier plot is too short (or has no reference line) to tell whether the correction straightened it or added a bend: "
+                  "the correction cannot be checked from the data here.",
+            region="lower q (q Rg < 0.7)",
+            check="Trim less at small angles (small_angle_limit) if the data allow; compare the Rg with Ranks = 1.",
+            values={}))
+    elif ext['status'] == 'adds_bend':
+        d1, d2 = ext['d_rank1'], ext['d_corrected']
+        out.append(Finding(
+            code='rank2_adds_bend',
+            text=f"the correction increases the departure of the lower-q Guinier plot from its line: rank 1 {d1:+.1%}, corrected {d2:+.1%} (ln I below q Rg 0.7 against the line from q Rg 0.7-1.2)",
+            plain=f"At rank 1 the lowest-q part of the Guinier plot is {'straight' if abs(d1) <= BEND_MIN else f'off its line by {d1:+.1%}'}; with the correction it is off by {d2:+.1%}: "
+                  f"the correction imposes a bend that the data do not show at rank 1 (the Rg changes by {(ext['rg_corrected'] / ext['rg_rank1'] - 1) * 100:+.1f} %).",
+            region="lower q (q Rg < 0.7) and the Guinier Rg",
+            check="Compare with Ranks = 1; use rank 1 unless the elution of this component also points to an interparticle effect.",
+            values=dict(d_rank1=d1, d_corrected=d2, threshold=BEND_MIN)))
+    elif ext['status'] == 'upturn':
+        out.append(Finding(
+            code='lowq_upturn',
+            text=f"at rank 1 the lowest q lies above the line of the Guinier plot ({ext['d_rank1']:+.1%}): an attractive effect, aggregation or a baseline error; rank 2 is not expected to help",
+            plain=f"At rank 1 the lowest-q part of the Guinier plot bends up ({ext['d_rank1']:+.1%}), not down: this points to attraction, aggregation or a baseline error. "
+                  f"The interparticle correction (Ranks = 2) is not expected to help.",
+            region="lower q (q Rg < 0.7)",
+            check="Look at the baseline and at the Rg across the peak; compare with Ranks = 1.",
+            values=dict(d_rank1=ext['d_rank1'], threshold=UPTURN_MIN)))
+    if cond is not None and cond >= DEGENERATE_COND:
+        out.append(Finding(
+            code='components_degenerate',
+            text=f"the elution curves of the components are nearly collinear (condition number {cond:.1f} >= {DEGENERATE_COND:g}): they cannot be separated reliably",
+            plain=f"The components elute almost together (condition number {cond:.1f}): the data cannot separate them, so a per-component correction (and any per-component reading) is not reliable.",
+            region="all q",
+            check="Treat the overlapping components as one, or compare with a decomposition with fewer components.",
+            values=dict(condition_number=float(cond), threshold=DEGENERATE_COND)))
+    return out
 
 
 def profile_shape_change(qv, A_corrected, A_uncorrected, rg):
@@ -96,6 +173,8 @@ def build_rank2_report(decomp):
     if not rank2:
         return report
     xr = decomp.xr
+    curves = np.array([np.asarray(c.get_xy()[1], float) for c in decomp.xr_ccurves])
+    cond = None if len(curves) < 2 else float(np.linalg.cond(curves / np.linalg.norm(curves, axis=1, keepdims=True)))
     _M, _C, P, Pe = decomp.get_xr_matrices()                              # fills (or reuses the cache of) the diagnostics
     _M1, _C1, P1, Pe1 = compute_lowrank_matrices(xr.M, decomp.xr_ccurves, xr.E, [1] * decomp.num_components)
     method = decomp.rank2_method
@@ -125,7 +204,8 @@ def build_rank2_report(decomp):
                          max_move_in_band=float(info['max_move_in_band']))
         entry['rg_corrected'] = rg_conventions(xr.qv, P[:, k], Pe[:, k] if Pe is not None else None)
         entry['rg_uncorrected'] = rg_conventions(xr.qv, P1[:, k], Pe1[:, k] if Pe1 is not None else None)
-        entry['findings'] = info.findings()
+        entry['extensibility'] = lower_q_extensibility(xr.qv, P[:, k], P1[:, k])
+        entry['findings'] = info.findings() + extensibility_findings(entry['extensibility'], cond)
         rg_changes = [dict(convention=name, uncorrected=float(entry['rg_uncorrected'][name]['Rg']), corrected=float(v['Rg']),
                            change_pct=float((v['Rg'] / entry['rg_uncorrected'][name]['Rg'] - 1) * 100))
                       for name, v in entry['rg_corrected'].items() if name in entry['rg_uncorrected']]

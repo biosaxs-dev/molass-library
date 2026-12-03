@@ -52,3 +52,17 @@ def test_the_edm_upgrade_is_not_collapsed_and_says_nothing(egh):
     assert min(quality["height_ratios"]) > 0.5       # a collapsed component is 0.00-0.03 of its EGH peak (#426)
     assert quality["residual_ratio"] < 1.0           # 0.69 with molass 1.3.0
     assert not [w for w in caught if "fit is poor" in str(w.message) or "fit failed" in str(w.message)]
+
+
+def test_rank2_report_reads_the_lower_q_plot_of_oagi_as_straightened_not_bent_435(egh):
+    n = egh.num_components
+    before = egh.xr_ranks
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with egh.using_ranks([2] * n):
+            report = egh.rank2_report()
+    assert egh.xr_ranks == before                                 # the shared fixture is left as it was
+    for k, entry in report.items():
+        ext = entry["extensibility"]
+        assert ext is not None and ext["status"] == "improved"    # D1 -6 % and -7 % at rank 1, -0.4 % and -2.5 % corrected (the author saw the bend in the GUI)
+        assert "rank2_adds_bend" not in [f.code for f in entry["findings"]]

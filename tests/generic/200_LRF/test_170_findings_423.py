@@ -95,7 +95,7 @@ def test_rank2_report_has_the_impact_and_the_findings_end_to_end():
         warnings.simplefilter("ignore")
         rep = d.rank2_report()
     r = rep[0]
-    assert [f.text for f in r['findings']] == r['warnings']
+    assert [f.text for f in r['findings']][:len(r['warnings'])] == r['warnings']          # the findings behind the UserWarning come first; the comparison with rank 1 (#435) adds more
     assert len(r['impact']['rg']) == 2 and all(set(g) == {'convention', 'uncorrected', 'corrected', 'change_pct'} for g in r['impact']['rg'])
     text = repr(rep)
     assert "impact: Rg" in text and "impact: A(q) shape against rank 1" in text and ("no findings" in text or "finding [" in text)
