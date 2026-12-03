@@ -9,11 +9,19 @@ differ; read this first), **Added**, **Fixed**, **Requires**. Issue numbers are 
 `biosaxs-dev/molass-library` unless written out.
 
 Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis")`, or
-`molass.requires("1.3.0")` (raises `ImportError` when older). Versions before 1.2.2: see the GitHub Releases.
+`molass.requires("1.4.0")` (raises `ImportError` when older). Versions before 1.2.2: see the GitHub Releases.
 
-## Unreleased
+## 1.4.0 (2026-12-03)
+
+Headline: a per-component rank recommendation (`recommend_ranks`), a check of what the rank-2 correction does to the lower-q Guinier plot, and rank profiles that do not change the decomposition.
 
 ### Changed (behavior)
+- **`rank2_report()` has more findings and lines** (#435, #436). Each rank-2 entry adds `extensibility` and the findings `rank2_adds_bend`, `lowq_upturn`, `components_degenerate`, `extensibility_unavailable`,
+  and `truncated_end` / `truncated_start` when a peak is cut by the data boundary; the `repr` has a line for the lower-q Guinier plot and the median ratio of the refined curve (#442). The findings behind the
+  `UserWarning` stay first and `warnings` is unchanged. `recommend_decomposition_options().reasons` and the notes of `second_direction_report()` can name a truncated peak.
+- **The propagated error `Pe` of a corrected profile can be much smaller** (#440): where the denoised matrix kept a numerical direction (relative size ~1e-14), the old error was 1e8-1e9 times the profile;
+  elsewhere `Pe` is unchanged. See Fixed.
+- **`recommend_ranks()` no longer changes the decomposition** (#441): it used to set `xr_ranks` temporarily and restore `[1, ...]` where the original was `None`; it now leaves `xr_ranks` and the caches alone.
 - **`walk_folders` applies its `filter` now** (#430). The rejection branch was a no-op (`yield from []` without `return`) and the recursion did not pass `filter` on, so excluded folders were
   returned anyway; and `default_filter` returned the opposite of its documentation, so `_micro` folders were the only thing it kept. A rejected folder (with everything below it) is now skipped,
   a custom `filter` is passed on in the recursion, and `default_filter` excludes `_micro` folders as documented. On a local collection of 207 top-level folders, `walk_folders` returns 261
@@ -143,6 +151,33 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 - **`Decomposition.get_curve_fit_report()`** (#416): per q region the `s = sqrt(chi2/dof)` of the fit with the component curves
   against a free SVD fit of the same rank; `report.misfit_regions()` lists where the curves, not the stated error, are what
   does not describe the data (SAMPLE3: the EGH curve gives up to 5.6 near q = 0.035, a free rank-1 fit 1.0-1.1).
+- **A per-component rank recommendation** (#434). `Decomposition.recommend_ranks(with_r1=True)` says for each component whether the interparticle (rank 2) correction is supported, with
+  four levels: `'recommended'` (a matched filter of the c^2 structure factor fits a low-q depression with a physical correlation length), `'possible'` (only the Guinier-region rule fires:
+  check for overlap or other artefacts), `'rank 1'` and `'undetermined'`. `.ranks` is 2 for 'recommended' only; `.ranks_with_possible` is 2 for 'possible' as well (on the simulated
+  benchmark 94 % of the 'possible' runs were interacting, 1.7 % of the no-interaction controls were flagged, mostly by overlap). Needs the stated error. Thresholds were fixed on simulations
+  (Rg 24.5 and 35 A) and checked on three real data sets (SAMPLE3 recommended, OAGI_INTERPARTICLE recommended + possible, SAMPLE1 rank 1 throughout); the believed ranks are not established truth.
+  Limit: on OAGI_INTERPARTICLE's second component the matched filter sees no q-shaped c^2 depression although its low-q depression deepens with its concentration; 'possible' is the right label there.
+- **`rank2_report()` compares the lower-q Guinier plot with rank 1** (#435). Each rank-2 entry has `extensibility` (the departure `D` of ln I below q Rg 0.7 from the line fitted in q Rg 0.7-1.2, at
+  rank 1 and corrected, and a `status`: `improved`, `adds_bend`, `upturn`, `straight`, `unchanged`) and the findings `rank2_adds_bend` (the correction increases that departure: on SAMPLE1's third
+  component), `lowq_upturn` (attraction, aggregation or a baseline error: rank 2 is not expected to help), `components_degenerate` (condition number of the elution curves >= 5) and
+  `extensibility_unavailable` (too few points below q Rg 0.7). OAGI_INTERPARTICLE and SAMPLE3 read `improved`. The findings behind the `UserWarning` stay first in `findings`; the thresholds are provisional.
+  `K` is documented as the strength of the best-fitting low-q ratio, not a detection statistic. Not included: the c-regression ("is the low-q change a single-valued function of the concentration?").
+- **`peak_truncation()`** (#436): is a peak cut by the start or the end of the data? `ssd.xr.peak_truncation()` (also `Curve.peak_truncation()`) compares the mean of the first and the last 10 frames
+  with the apex of the first and the last major peak of the corrected i-curve (20 % or more flags `truncated_start` / `truncated_end`). The result is named in the `reasons` of `recommend_decomposition_options()`,
+  in the notes of `second_direction_report()` when its window reaches the cut end, and as a `truncated_end` / `truncated_start` finding of `rank2_report()` for a component whose half-maximum window reaches it.
+- **`second_direction_report(q_max=, q_min=)`** (#437), also on `Decomposition.second_direction_report`: the q window is a parameter instead of the module constant `Q_HI = 0.25` (the default stays: the verdict
+  thresholds were obtained there). A report with another window says so in its notes: for a peak with a drift at high q the verdict can differ between q < 0.10 and q < 0.25.
+- **`Decomposition.get_component_windows(level=0.5, as_frame_numbers=False)`** (#438): `(start, stop)` column indices per XR component (stop exclusive), ready for `second_direction_report(frames=...)`.
+- **`Decomposition.plot_guinier_extensibility(component=None, ranks=(1, 2))`** (#439): the lower-q bend of the Guinier plot of each component at rank 1 and with the correction, side by side: the reference window
+  (q Rg 0.7-1.2) shaded, the line solid there and dashed down to the lowest q, the points below q Rg 0.7 coloured by their departure (one colour scale per component), `D` and the Rg annotated; returns the numbers in `stats`.
+- **Rank profiles without changing the decomposition** (#441): `Decomposition.get_xr_matrices(ranks=[2, 1])` and the context manager `Decomposition.using_ranks([2, 1])` leave `xr_ranks` and the caches as they were
+  (`None` stays `None`), also when the block raises; the result of `ranks=` is cached per rank vector, rank-2 method and options. `recommend_ranks()` uses it, so it no longer changes the decomposition at all.
+  `update_xr_ranks` documents that it changes the state.
+- **The scale and the identity of the component curves** (#442): `Decomposition.get_component_curves(normalized=True, refined=False)` returns the library curves (peak 1, or on their own scale with `normalized=False`)
+  or, with `refined=True`, the refined curve the soft-bounded correction used for the rank-2 components. `ComponentCurve.get_xy` says its `y` is on its own scale. `rank2_report()` adds the median ratio of the refined
+  to the library curve and says that the refined curve is an effective curve for the c^2 model, not the EGH or UV curve.
+- **`molass.Testing.interparticle_cases(...)`** (#443): several components with a chosen c^2 strength each and the controls that decide whether an indicator is specific: `case='baseline'`, `'drift'`, `'aggregate'`
+  or `'overlap'` (default amounts 3 %, +-7 %, 3 %, 10 %), at any `noise_scale`; returns the frames with the truth (`curves`, `A`, `B`, `interacting`). One definition for the tests, the experiments and the paper figures.
 
 ### Fixed
 - **The EDM start estimators no longer print** (#429). `EdmEstimatorImpl.guess` and the legacy estimators under it wrote `guess_init_params: M2= ...` and `area ratio= ...`
@@ -170,6 +205,13 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
   `20170209__OA_Ald_Fer` 1.000 -> 0.266, `20171118__Gactin` 0.972 -> 0.310, `20190305_2` 0.989 -> 0.325; the EGH fits have 0.06-0.28). Both rank-2 methods (soft-bounded and bounded)
   raise a `ValueError` naming the component when its elution curve is zero or not finite (`check_component_curve`). Limit: a restart picks the best of a few starts, not a good model: the EDM
   fit of OAGI still describes its first peak with both components and misses the second one.
+- **The propagated error of a corrected profile no longer explodes on a low-rank matrix** (#440). `compute_propagated_error` used the default cut-off of `numpy.linalg.pinv` (1e-15), which kept a numerical
+  direction of relative size 7e-15 in the denoised matrix; a corrected profile with a part outside the nominal subspace then had an error 1e8-1e9 times the profile (reproduced on a synthetic rank-4 matrix: median
+  relative error 9e8, now 0.19). The cut-off is now the numerical-rank tolerance `max(shape) * eps`. This is the linear propagation of the stated error through the pseudoinverse, not a validated uncertainty of the
+  nonlinear correction; that is not solved here.
+
+### Requires
+`molass_legacy>=1.7.4` (the EDM start estimators no longer print), Python 3.12 to 3.14 as before.
 
 ## 1.3.0 (2026-11-18)
 
