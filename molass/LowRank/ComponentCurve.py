@@ -69,6 +69,10 @@ class ComponentCurve:
         """
         Returns the x and y values of the component curve.
 
+        ``y`` is the fitted curve **on its own scale** (its height is the fitted amplitude, not 1); it is the library curve of the decomposition. The rank-2
+        (interparticle) correction does not use it as it is: the soft-bounded LRF works with a *refined* curve (peak = 1, an effective curve for the c^2 model, not
+        the EGH or UV curve). :meth:`molass.LowRank.Decomposition.Decomposition.get_component_curves` returns either one with a stated scale (molass-library#442).
+
         Returns
         -------
         tuple of array-like

@@ -27,7 +27,10 @@ class Rank2Report(dict):
                              f"violation fraction = {r['violation_fraction']:.2f}")
                 ref = r['refinement']
                 lines.append("  curve refinement: " + ("off" if ref is None else
-                             f"{'ended at a bound' if ref['at_bound'] else 'inside its bounds'}, largest change of the curve (peak = 1) = {ref['max_curve_change']:.3f}"))
+                             f"{'ended at a bound' if ref['at_bound'] else 'inside its bounds'}, largest change of the curve (peak = 1) = {ref['max_curve_change']:.3f}, "
+                             f"median ratio to the library curve (where it is above 10 % of its peak) = {ref['median_ratio']:.3f}"))
+                if ref is not None:
+                    lines.append("    the refined curve is an effective curve for the c^2 model, not the EGH or UV curve (Decomposition.get_component_curves(refined=True))")
             else:
                 lines.append(f"  bound: K = {r['K']:.3g}, L = {r['L']:.3g}, R = {r['R']:.1f} A, cut-off pi/R = {r['cutoff_q']:.4f} 1/A"
                              f"{' (L at the penalty bound)' if r['L_penalized'] else ''}")
@@ -112,8 +115,11 @@ def build_rank2_report(decomp):
                 entry['refinement'] = None
             else:
                 c_lib = np.asarray(decomp.xr_ccurves[k].get_xy()[1], float) / info['c_scale']
+                c_ref = np.asarray(info['c_refined'], float)
+                core = c_lib >= 0.1                                       # the ratio is only read where the curve is not near zero
                 entry['refinement'] = dict(at_bound=bool(ref.get('at_bound')), converged=ref.get('converged'),
-                                           max_curve_change=float(np.max(np.abs(np.asarray(info['c_refined']) - c_lib))))
+                                           max_curve_change=float(np.max(np.abs(c_ref - c_lib))),
+                                           median_ratio=float(np.median(c_ref[core] / c_lib[core])) if core.any() else float('nan'))
         else:
             entry.update(R=float(info['R']), L_penalized=bool(info['L_penalized']), clipped_fraction=info['clipped_fraction'],
                          max_move_in_band=float(info['max_move_in_band']))

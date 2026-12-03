@@ -672,6 +672,36 @@ class Decomposition(DidYouMeanMixin):
             windows.append((start, stop))
         return windows
 
+    def get_component_curves(self, normalized=True, refined=False):
+        """The elution (concentration) curve of each XR component, with a stated scale (molass-library#442).
+
+        ``decomp.xr_ccurves[k].get_xy()[1]`` is the fitted curve on its own scale (its height is the fitted amplitude). The rank-2 (soft-bounded) correction does not use that curve as it is:
+        it refines it first, and the refined curve is an *effective* curve for the c^2 model (it can differ from the library curve by several percent and was
+        found to loop against it), not the EGH or UV curve. This method returns one or the other, so that a c^2 column or a per-peak analysis uses the curve the correction used.
+
+        Parameters
+        ----------
+        normalized : bool, optional
+            ``True`` (default): every curve scaled to a peak of 1. ``False``: the units of the library curve (the refined curve is multiplied by the peak of the library curve).
+        refined : bool, optional
+            ``False`` (default): the library curve. ``True``: the refined curve of the rank-2 components (computed by :meth:`get_xr_matrices` when needed); a component
+            without a refined curve (rank 1, the ``'bounded'`` method, ``refine_c=False``) keeps its library curve.
+
+        Returns
+        -------
+        np.ndarray, shape (n_components, n_frames)
+            Over the columns of ``xr.M`` (the x of the component curves).
+        """
+        curves = np.array([np.asarray(c.get_xy()[1], dtype=float) for c in self.xr_ccurves])
+        scales = curves.max(axis=1)
+        out = curves / scales[:, None]
+        if refined and self.rank2_method == 'soft_bounded' and any(r == 2 for r in (self.xr_ranks or [])):
+            self.get_xr_matrices()
+            for k, info in (self.soft_bounded_info or {}).items():
+                if info is not None and info.get('c_refined') is not None:
+                    out[k] = np.asarray(info['c_refined'], dtype=float)
+        return out * scales[:, None] if not normalized else out
+
     def get_continuity_report(self, rgcurve=None, shapes=None, **thresholds):
         """Report whether the decomposition describes distinct species or slices of a continuum.
 
@@ -1243,7 +1273,30 @@ class Decomposition(DidYouMeanMixin):
         self._kratky_shape_match = None
         self._warn_if_low_q_was_cut(ranks)
 
-    RANK2_METHODS = ('soft_bounded', 'bounded')
+    @contextmanager
+    def using_ranks(self, ranks):
+        """Use ``ranks`` inside a ``with`` block and leave the decomposition exactly as it was afterwards (molass-library#441).
+
+        :meth:`update_xr_ranks` changes the state of the decomposition (``xr_ranks`` and the caches derived from it). A diagnostic that compares the rank-1 and the rank-2 profile of a
+        component should not: inside the block the ranks are ``ranks``; on exit ``xr_ranks`` (``None`` stays ``None``), ``guinier_objects``, ``bounded_lrf_info``, ``soft_bounded_info``,
+        the soft-bounded cache and the Kratky shape-match cache are the objects they were before, also when the block raises.
+
+        Example
+        -------
+        ::
+
+            with decomp.using_ranks([2, 1]):
+                M, C, P, Pe = decomp.get_xr_matrices()
+            # decomp.xr_ranks is as before here; get_xr_matrices(ranks=[2, 1]) is the same in one call
+        """
+        saved = (self.xr_ranks, self.guinier_objects, self.bounded_lrf_info, self.soft_bounded_info, self._soft_bounded_cache,
+                 getattr(self, '_kratky_shape_match', None))
+        try:
+            self.update_xr_ranks(list(ranks))
+            yield self
+        finally:
+            (self.xr_ranks, self.guinier_objects, self.bounded_lrf_info, self.soft_bounded_info, self._soft_bounded_cache,
+             self._kratky_shape_match) = saved = ('soft_bounded', 'bounded')
 
     def set_rank2_method(self, method, **options):
         """
