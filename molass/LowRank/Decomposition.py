@@ -6,6 +6,7 @@
     a low rank approximation of a matrix.
 """
 from importlib import reload
+from contextlib import contextmanager
 import numpy as np
 from molass.Global.DidYouMean import DidYouMeanMixin
 
@@ -1223,6 +1224,9 @@ class Decomposition(DidYouMeanMixin):
         normally uses the sum of the component ranks; it is not the component
         count or evidence by itself for an interparticle effect.
 
+        This **changes the state** of the decomposition (``xr_ranks`` and the caches derived from it). To compare ranks without that, use :meth:`using_ranks` or
+        ``get_xr_matrices(ranks=...)`` (molass-library#441).
+
         Also invalidates ``guinier_objects``, ``bounded_lrf_info``, and any
         cached Kratky shape-match result (see :meth:`get_kratky_shape_match`), since
         all three are derived from ``get_xr_matrices()``'s output under the
@@ -1296,7 +1300,9 @@ class Decomposition(DidYouMeanMixin):
             yield self
         finally:
             (self.xr_ranks, self.guinier_objects, self.bounded_lrf_info, self.soft_bounded_info, self._soft_bounded_cache,
-             self._kratky_shape_match) = saved = ('soft_bounded', 'bounded')
+             self._kratky_shape_match) = saved
+
+    RANK2_METHODS = ('soft_bounded', 'bounded')
 
     def set_rank2_method(self, method, **options):
         """
@@ -1337,6 +1343,7 @@ class Decomposition(DidYouMeanMixin):
             raise ValueError(f"unknown option(s) {sorted(bad)} for 'soft_bounded'; use {sorted(allowed)}")
         self.rank2_method = method
         self.rank2_options = dict(options)
+        self._ranks_matrices_cache = {}
         self.guinier_objects = None
         self.bounded_lrf_info = None
         self.soft_bounded_info = None
@@ -1378,12 +1385,12 @@ class Decomposition(DidYouMeanMixin):
         Parameters
         ----------
         with_r1 : bool
-            Also run the Guinier-region rule (rank 1 against rank 2 of every component, about 5 s per component; ``xr_ranks`` is changed temporarily and restored).
+            Also run the Guinier-region rule (rank 1 against rank 2 of every component, about 5 s per component, cached per rank vector; ``decomp`` is not changed).
 
         Returns
         -------
         molass.LowRank.RecommendRanks.RankRecommendation
-            A ``dict`` keyed by the component index; ``.levels``, ``.ranks`` (2 for 'recommended' only, for :meth:`update_xr_ranks`); its ``repr`` is a short text.
+            A ``dict`` keyed by the component index; ``.levels``, ``.ranks`` (2 for 'recommended' only, for :meth:`update_xr_ranks`), ``.ranks_with_possible`` (2 for 'recommended' and 'possible'); its ``repr`` is a short text.
 
         Example
         -------
@@ -1458,7 +1465,7 @@ class Decomposition(DidYouMeanMixin):
             f"default) or trimmed_copy(xr_qr=(0, stop)) to keep them.",
             UserWarning, stacklevel=3)
 
-    def get_xr_matrices(self, debug=False):
+    def get_xr_matrices(self, debug=False, ranks=None):
         """
         Get the factorized matrices for the X-ray (SAXS) data.
 
@@ -1466,6 +1473,10 @@ class Decomposition(DidYouMeanMixin):
         ----------
         debug : bool, optional
             If True, enable debug mode.
+        ranks : list of int, optional
+            Compute the matrices for these ranks **without changing the decomposition** (molass-library#441): ``xr_ranks`` and the caches stay as they are
+            (see :meth:`using_ranks`). The result is cached per rank vector, rank-2 method and options (a rank-2 profile takes seconds), so a second call with
+            the same ranks is immediate; the arrays are copies. ``None`` (default): the ranks of the decomposition.
 
         Returns
         -------
@@ -1496,6 +1507,13 @@ class Decomposition(DidYouMeanMixin):
             # P[:, 0]  →  scattering profile of component 1
             # C[0, :]  →  elution curve of component 1
         """
+        if ranks is not None:
+            key = (tuple(int(r) for r in ranks), self.rank2_method, repr(sorted(self.rank2_options.items())))
+            cache = self.__dict__.setdefault('_ranks_matrices_cache', {})
+            if key not in cache:
+                with self.using_ranks(ranks):
+                    cache[key] = self.get_xr_matrices(debug=debug)
+            return tuple(None if a is None else np.array(a) for a in cache[key])
         if debug:
             from importlib import reload
             import molass.LowRank.LowRankInfo

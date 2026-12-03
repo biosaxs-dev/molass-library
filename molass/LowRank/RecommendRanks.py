@@ -177,41 +177,31 @@ class RankRecommendation(dict):
 
 
 def _r1_sequence(decomp, n):
-    """Rule R1 per component, most prominent first with the decided ranks fixed. Returns {k: (F2, dRg, supported)}; restores the ranks of ``decomp``."""
-    original = None if decomp.xr_ranks is None else list(decomp.xr_ranks)
-    cache = {}
-
+    """Rule R1 per component, most prominent first with the decided ranks fixed. Returns {k: (F2, dRg, supported)}; ``decomp`` is not changed (``get_xr_matrices(ranks=)``, molass-library#441)."""
     def profiles(ranks):
-        key = tuple(ranks)
-        if key not in cache:
-            with contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                decomp.update_xr_ranks(list(key))
-                _, C, P, _ = decomp.get_xr_matrices()
-            cache[key] = (np.asarray(P, dtype=float), np.asarray(C, dtype=float))
-        return cache[key]
+        with contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            _, C, P, _ = decomp.get_xr_matrices(ranks=list(ranks))
+        return np.asarray(P, dtype=float), np.asarray(C, dtype=float)
 
     q = np.asarray(decomp.xr.qv, dtype=float)
     out, ranks = {}, [1] * n
-    try:
-        P1, C1 = profiles(ranks)
-        order = [int(k) for k in np.argsort([P1[:10, k].mean() * C1[k].sum() for k in range(n)])[::-1]]
-        for k in order:
-            trial = list(ranks)
-            trial[k] = 2
-            try:
-                d1, d2 = guinier_depth(q, profiles(ranks)[0][:, k]), guinier_depth(q, profiles(trial)[0][:, k])
-            except Exception:
-                d1 = d2 = None
-            if d1 is None or d2 is None:
-                out[k] = (None, None, False)
-                continue
-            f2, drg = 100 * (d2[1] - d1[1]), 100 * (d2[0] / d1[0] - 1)
-            supported = bool(f2 > F2_MIN and drg > DRG_MIN)
-            out[k] = (f2, drg, supported)
-            ranks[k] = 2 if supported else 1
-    finally:
-        decomp.update_xr_ranks(original if original is not None else [1] * n)
+    P1, C1 = profiles(ranks)
+    order = [int(k) for k in np.argsort([P1[:10, k].mean() * C1[k].sum() for k in range(n)])[::-1]]
+    for k in order:
+        trial = list(ranks)
+        trial[k] = 2
+        try:
+            d1, d2 = guinier_depth(q, profiles(ranks)[0][:, k]), guinier_depth(q, profiles(trial)[0][:, k])
+        except Exception:
+            d1 = d2 = None
+        if d1 is None or d2 is None:
+            out[k] = (None, None, False)
+            continue
+        f2, drg = 100 * (d2[1] - d1[1]), 100 * (d2[0] / d1[0] - 1)
+        supported = bool(f2 > F2_MIN and drg > DRG_MIN)
+        out[k] = (f2, drg, supported)
+        ranks[k] = 2 if supported else 1
     return out
 
 
@@ -219,8 +209,8 @@ def recommend_ranks(decomp, with_r1=True, t_min=T_MIN):
     """Recommend, per component, whether the interparticle (rank 2) correction is supported (molass-library#434).
 
     The number of components is taken as given. Rule M is computed with the component curves of ``decomp`` and the stated errors ``decomp.xr.E``; rule R1 needs the
-    library's rank-1 and rank-2 profiles of every component (about 5 s per component) and temporarily changes ``decomp.xr_ranks`` (restored afterwards, caches are
-    invalidated). ``with_r1=False`` skips R1: the levels are then only 'recommended', 'rank 1' or 'undetermined'.
+    library's rank-1 and rank-2 profiles of every component (about 5 s per component, cached per rank vector) through ``get_xr_matrices(ranks=)``, which does not change ``decomp``
+    (molass-library#441). ``with_r1=False`` skips R1: the levels are then only 'recommended', 'rank 1' or 'undetermined'.
 
     Returns
     -------

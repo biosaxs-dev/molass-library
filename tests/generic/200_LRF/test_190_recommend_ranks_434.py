@@ -82,3 +82,41 @@ def test_recommend_ranks_runs_on_a_quick_decomposition_with_r1():
     assert len(recommendation) == decomp.num_components
     assert recommendation.ranks in ([1], [2])
     assert decomp.xr_ranks == original_ranks
+
+
+@pytest.mark.fast
+def test_ranks_can_be_computed_without_changing_the_decomposition_441():
+    import warnings
+    import molass
+    from molass.Testing import simulate_tiny
+    import molass.LowRank.SoftBoundedLrf as sb
+
+    molass.set_progress(False)
+    decomp = simulate_tiny().trimmed_copy().corrected_copy().quick_decomposition(num_components=1, proportions=[1])
+    assert decomp.xr_ranks is None                                   # the default stays None, not [1]
+    guinier = decomp.get_guinier_objects()
+    calls = []
+    original = sb.apply_soft_bounded_lrf
+    sb.apply_soft_bounded_lrf = lambda *a, **k: calls.append(1) or original(*a, **k)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            M, C, P2, Pe = decomp.get_xr_matrices(ranks=[2])
+            P2_again = decomp.get_xr_matrices(ranks=[2])[2]
+            with decomp.using_ranks([2]):
+                assert decomp.xr_ranks == [2]
+                P2_with = decomp.get_xr_matrices()[2]
+            with pytest.raises(RuntimeError, match="boom"):
+                with decomp.using_ranks([2]):
+                    raise RuntimeError("boom")
+    finally:
+        sb.apply_soft_bounded_lrf = original
+    assert decomp.xr_ranks is None and decomp.get_guinier_objects() is guinier
+    assert decomp.soft_bounded_info is None and decomp.bounded_lrf_info is None
+    assert np.allclose(P2, P2_again) and np.allclose(P2, P2_with)
+    assert len(calls) == 2                                           # one for ranks=[2] (the second call is cached) and one inside using_ranks (its own cache)
+    P2[:] = 0
+    assert not np.allclose(decomp.get_xr_matrices(ranks=[2])[2], 0)  # the arrays are copies
+    with pytest.raises(ValueError):
+        decomp.get_xr_matrices(ranks=[2, 1])
+    assert decomp.xr_ranks is None
