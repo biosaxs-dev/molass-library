@@ -62,4 +62,23 @@ def test_the_recommendation_maps_levels_to_ranks():
     for k, level in enumerate(["recommended", "possible", "rank 1", "undetermined"]):
         rec[k] = {"level": level, "sentence": SENTENCES[level], "K": None, "D": None, "D_over_2R": None, "delta_chi2": None, "F2": None, "dRg": None}
     assert rec.ranks == [2, 1, 1, 1]
+    assert rec.ranks_with_possible == [2, 2, 1, 1]
     assert "component 2: possible" in repr(rec)
+
+
+@pytest.mark.fast
+def test_recommend_ranks_runs_on_a_quick_decomposition_with_r1():
+    import molass
+    from molass.Testing import simulate_tiny
+
+    molass.set_progress(False)
+    decomp = simulate_tiny().trimmed_copy().corrected_copy().quick_decomposition(num_components=1, proportions=[1])
+    decomp.update_xr_ranks([1])
+    original_ranks = list(decomp.xr_ranks)
+
+    recommendation = decomp.recommend_ranks(with_r1=True)
+
+    assert isinstance(recommendation, RankRecommendation)
+    assert len(recommendation) == decomp.num_components
+    assert recommendation.ranks in ([1], [2])
+    assert decomp.xr_ranks == original_ranks

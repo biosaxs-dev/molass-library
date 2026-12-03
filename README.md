@@ -58,6 +58,18 @@ pytest tests/tutorial/01-quick_start.py -v
 
 The [molass-beginner](https://github.com/biosaxs-dev/molass-beginner) repository provides an interactive onboarding experience in VS Code Agent mode.
 
+### Component rank recommendation (experimental)
+
+After choosing the number of components, `Decomposition.recommend_ranks()` provides a per-component hint about whether rank 2 is supported:
+
+```python
+recommendation = decomp.recommend_ranks()
+print(recommendation)
+decomp.update_xr_ranks(recommendation.ranks)
+```
+
+Only components labelled **recommended** are assigned rank 2 in `recommendation.ranks`; **possible** means the Guinier-region check fires but the matched-filter check does not, so review for overlap or other artefacts. Use `recommendation.ranks_with_possible` to assign rank 2 to **possible** components as well (in the simulated benchmark 94 % of "possible" runs were truly interacting, 1.7 % of no-interaction controls were flagged, mostly by overlap). The recommendation requires the stated errors (`decomp.xr.E`) and is experimental; it assumes a spherical form factor and its thresholds have limited validation. The default also runs the slower Guinier-region check; use `with_r1=False` to skip it.
+
 ## Documentation
 
 - **Beginner Onboarding:** https://github.com/biosaxs-dev/molass-beginner — Agent-mode first-run guide, for first-time users

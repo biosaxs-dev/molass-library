@@ -156,6 +156,11 @@ class RankRecommendation(dict):
         """Ranks to pass to ``update_xr_ranks``: 2 for 'recommended' only, 1 otherwise."""
         return [2 if self[k]['level'] == 'recommended' else 1 for k in sorted(self)]
 
+    @property
+    def ranks_with_possible(self):
+        """Like ``ranks`` but 2 also for 'possible' (the Guinier-region rule fires, the matched filter does not; in the 71x benchmark 94 % of such runs were interacting)."""
+        return [2 if self[k]['level'] in ('recommended', 'possible') else 1 for k in sorted(self)]
+
     def __repr__(self):
         lines = ["RankRecommendation (matched filter M, Guinier-region rule R1; molass-library#434)"]
         for k in sorted(self):
