@@ -640,6 +640,38 @@ class Decomposition(DidYouMeanMixin):
         return [tuple(float(v) for v in c.get_icurve().get_moment().get_meanstd())
                 for c in self.get_xr_components()]
 
+    def get_component_windows(self, level=0.5, as_frame_numbers=False):
+        """The frame window of each XR component: the frames where its elution curve is at least ``level`` of its maximum (molass-library#438).
+
+        The windows are what ``second_direction_report(frames=...)`` and the other per-peak analyses take, so
+        ``decomp.second_direction_report(frames=decomp.get_component_windows()[k])`` works unchanged.
+
+        Parameters
+        ----------
+        level : float, optional
+            Fraction of the peak of the component curve (default 0.5, the half-maximum window).
+        as_frame_numbers : bool, optional
+            ``False`` (default): column indices of the (trimmed) ``xr.M``, which is what ``frames=`` expects. ``True``: the raw frame numbers of ``xr.jv``
+            (the same window; for labels and plots).
+
+        Returns
+        -------
+        list of (int, int)
+            ``(start, stop)`` per component in component order, ``stop`` exclusive. The first kept q of the data is ``decomp.xr.qv[0]``: it decides
+            whether a per-peak Guinier analysis can see the lowest q.
+        """
+        xr = self.xr
+        windows = []
+        for cc in self.xr_ccurves:
+            x = np.asarray(cc.x, dtype=float)
+            y = np.asarray(cc.get_y(x), dtype=float)
+            idx = np.where(y >= level * y.max())[0]
+            start, stop = int(x[idx[0]]), int(x[idx[-1]]) + 1
+            if as_frame_numbers:
+                start, stop = int(xr.jv[start]), int(xr.jv[stop - 1]) + 1
+            windows.append((start, stop))
+        return windows
+
     def get_continuity_report(self, rgcurve=None, shapes=None, **thresholds):
         """Report whether the decomposition describes distinct species or slices of a continuum.
 
@@ -1312,7 +1344,7 @@ class Decomposition(DidYouMeanMixin):
         from molass.LowRank.RecommendRanks import recommend_ranks
         return recommend_ranks(self, with_r1=with_r1)
 
-    def second_direction_report(self, frames=None):
+    def second_direction_report(self, frames=None, q_max=None, q_min=None):
         """
         What is the second direction of the X-ray matrix? Evidence for whether it is a pure c^2 term of one species (an interparticle effect) or another time profile
         (a second species, composition drift, aggregation, a baseline error), from the data alone (molass-library#417).
@@ -1327,6 +1359,10 @@ class Decomposition(DidYouMeanMixin):
         frames : (start, stop) or None
             The frames of one component's peak (``start <= frame < stop``). Required when the decomposition has several components (the second direction is defined for one
             species around its peak); ``None`` with one component: the frames above 5 % of the peak.
+        q_max : float or None
+            The window is ``q < q_max``; ``None``: the default ``0.25`` at which the verdict thresholds were obtained (molass-library#437). Another value is named in the report's notes.
+        q_min : float or None
+            Optional lower limit of the window (``q >= q_min``).
 
         Returns
         -------
@@ -1340,13 +1376,13 @@ class Decomposition(DidYouMeanMixin):
             decomp = ssd.quick_decomposition(1)
             print(decomp.second_direction_report())
         """
-        from molass.LowRank.SecondDirection import second_direction_report
+        from molass.LowRank.SecondDirection import second_direction_report, Q_HI
         xr = self.xr
         if xr.E is None:
             raise ValueError("the second-direction report needs the stated error xr.E, which is missing")
         if frames is None and self.num_components > 1:
             raise ValueError(f"the decomposition has {self.num_components} components: give frames=(start, stop) of one component's peak")
-        return second_direction_report(xr.qv, xr.M, xr.E, frames=frames)
+        return second_direction_report(xr.qv, xr.M, xr.E, frames=frames, q_max=Q_HI if q_max is None else q_max, q_min=q_min)
 
     def _warn_if_low_q_was_cut(self, ranks):
         """Warn when a rank-2 (interparticle) component is requested on data whose lowest-q points were

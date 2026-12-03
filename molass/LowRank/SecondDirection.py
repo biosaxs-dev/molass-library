@@ -82,7 +82,7 @@ REFERENCE = {   # indicator -> group -> (low, high): lowest 10 % to highest 90 %
 LABELS = {'closure_rho_min': 'closure rho_min', 'cef': 'CEF', 'parity': 'parity (odd w - odd c^2)', 'hysteresis': 'hysteresis chi2/dof'}
 
 
-def _window(qv, M, E, frames):
+def _window(qv, M, E, frames, q_max=Q_HI, q_min=None):
     qv, M, E = (np.asarray(x, dtype=float) for x in (qv, M, E))
     if frames is None:
         tot = M.sum(axis=0)
@@ -91,9 +91,11 @@ def _window(qv, M, E, frames):
     else:
         fr = np.arange(int(frames[0]), int(frames[1]))
     e_row = np.median(E, axis=1)
-    qm = (qv < Q_HI) & np.isfinite(e_row) & (e_row > 0)
+    qm = (qv < q_max) & np.isfinite(e_row) & (e_row > 0)
+    if q_min is not None:
+        qm &= qv >= q_min
     if qm.sum() < 20 or len(fr) < 20:
-        raise ValueError(f"the window is too small for the report ({int(qm.sum())} q rows below {Q_HI}, {len(fr)} frames; at least 20 of each)")
+        raise ValueError(f"the window is too small for the report ({int(qm.sum())} q rows in {q_min if q_min is not None else 'the lowest q'} <= q < {q_max}, {len(fr)} frames; at least 20 of each)")
     X = (M / e_row[:, None])[np.ix_(qm, fr)]
     U, s, Vt = np.linalg.svd(X, full_matrices=False)
     return dict(X=X, fr=fr, qm=qm, U=U, s=s, Vt=Vt, e_row=e_row, M=M, E=E, qv=qv)
@@ -202,7 +204,7 @@ class SecondDirectionReport(dict):
         return "\n".join(lines)
 
 
-def second_direction_report(qv, M, E, frames=None):
+def second_direction_report(qv, M, E, frames=None, q_max=Q_HI, q_min=None):
     """What is the second direction of the matrix (one species around its peak)? See the module docstring.
 
     Parameters
@@ -214,6 +216,11 @@ def second_direction_report(qv, M, E, frames=None):
         The stated error (needed: every q row is divided by its median error before the SVD).
     frames : (start, stop) or None
         The frames of the peak (``start <= frame < stop``); ``None``: the frames above 5 % of the peak of the summed intensity.
+    q_max : float
+        The window is ``q < q_max`` (default ``Q_HI = 0.25``). The verdict thresholds were obtained at the default; the verdict can depend on it when a structure at high q
+        (for example a drift in the last frames) is inside the window (molass-library#437), and a report with another ``q_max`` says so in its notes.
+    q_min : float or None
+        Optional lower limit of the window (``q >= q_min``); the trimming has already removed the lowest q.
 
     Returns
     -------
@@ -221,7 +228,7 @@ def second_direction_report(qv, M, E, frames=None):
     """
     if E is None:
         raise ValueError("the second-direction report needs the stated error (E is None)")
-    w = _window(qv, M, E, frames)
+    w = _window(qv, M, E, frames, q_max, q_min)
     X, fr, qm, U, s, Vt, M, E, qv = (w[k] for k in ('X', 'fr', 'qm', 'U', 's', 'Vt', 'M', 'E', 'qv'))
     m_, N_ = X.shape
     if len(s) < 5:
@@ -274,6 +281,9 @@ def second_direction_report(qv, M, E, frames=None):
             notes.append(f"SNR2 is {snr2:.3g}: the reference ranges were obtained at SNR2 of 8 and more; closer to the noise closure rises and CEF falls toward their noise values (0.24 and 0.4)")
     if flag != 'none' and readable:
         notes.append("a baseline-like direction is flagged above: it can make any second direction read 'not a c^2 term'")
+    if q_max != Q_HI or q_min is not None:
+        notes.append(f"the window is {'' if q_min is None else f'{q_min:g} <= '}q < {q_max:g}, not the default q < {Q_HI:g} at which the verdict thresholds were obtained; "
+                     "compare with the default window when a structure at high q (a drift in the last frames) may be inside")
     verdict = second_direction_verdict(snr2, flag, time_side.get('cef'), time_side.get('closure_rho_min'))
     return SecondDirectionReport(
         verdict=verdict, snr2=snr2, readable=readable, baseline=baseline, time_side=time_side, closure_theta=theta, reference={k: v for k, v in REFERENCE.items()},

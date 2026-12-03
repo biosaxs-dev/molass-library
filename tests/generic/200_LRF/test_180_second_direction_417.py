@@ -108,6 +108,33 @@ def test_the_decomposition_method_and_the_argument_errors():
 
 
 @pytest.mark.fast
+def test_the_q_window_is_a_parameter_and_a_non_default_window_is_named_molass_library_437():
+    M, E = _interparticle()
+    default = second_direction_report(QV, M, E)
+    narrow = second_direction_report(QV, M, E, q_max=0.10, q_min=0.02)
+    assert default['window']['q_range'][1] < 0.25 and not any("default" in n for n in default['notes'])
+    assert narrow['window']['q_range'][0] >= 0.02 and narrow['window']['q_range'][1] < 0.10 and narrow['window']['n_rows'] < default['window']['n_rows']
+    assert any("not the default q < 0.25" in n for n in narrow['notes'])
+    assert narrow['verdict'] == 'c2' == default['verdict']
+
+
+@pytest.mark.fast
+def test_the_component_windows_feed_the_report_unchanged_molass_library_438():
+    import molass
+    from molass.Testing import simulate_tiny
+    molass.set_progress(False)
+    d = simulate_tiny().trimmed_copy().corrected_copy().quick_decomposition(num_components=1, proportions=[1])
+    (start, stop), = d.get_component_windows()
+    wide, = d.get_component_windows(level=0.1)
+    assert 0 <= wide[0] <= start < stop <= wide[1] <= d.xr.M.shape[1]
+    y = d.xr_ccurves[0].get_y(np.arange(d.xr.M.shape[1], dtype=float))
+    assert y[start] >= 0.5 * y.max() > y[start - 1] and y[stop - 1] >= 0.5 * y.max() and (stop == len(y) or y[stop] < 0.5 * y.max())
+    (f0, f1), = d.get_component_windows(as_frame_numbers=True)
+    assert (f0, f1) == (int(d.xr.jv[start]), int(d.xr.jv[stop - 1]) + 1)
+    assert d.second_direction_report(frames=(start, stop))['window']['frames'] == (start, stop)
+
+
+@pytest.mark.fast
 def test_the_plain_verdict_rule_and_its_order_molass_library_424():
     from molass.LowRank.SecondDirection import second_direction_verdict as v
     assert v(2.9, 'none', None, None) == 'none' and v(SNR2_GATE, 'none', 0.99, 0.01) == 'none'        # the gate: SNR2 must be above 3
