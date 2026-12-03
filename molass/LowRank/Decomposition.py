@@ -1378,6 +1378,40 @@ class Decomposition(DidYouMeanMixin):
         from molass.LowRank.Rank2Report import build_rank2_report
         return build_rank2_report(self)
 
+    def plot_guinier_extensibility(self, component=None, ranks=(1, 2), fig=None):
+        """
+        Plot the lower-q bend of the Guinier plot of the components at rank 1 and with the rank-2 correction, side by side (molass-library#439).
+
+        The interparticle effect shows as a bend of the Guinier plot at the lowest q; the library's Guinier plot shows only the fitted line over its interval. Here the line is
+        fitted in q Rg 0.7-1.2 only (the reference window, shaded; solid) and extended to the lowest q (dashed); the points below q Rg 0.7 are coloured by their departure from it, and
+        ``D`` (the mean departure of ln I there; negative: the plot bends down, as for a repulsive effect) and the Rg are annotated. The profile of each panel is that of the
+        component alone at that rank (the other components at rank 1), computed with ``get_xr_matrices(ranks=)``, so the decomposition is not changed. The same ``D`` is in the
+        ``extensibility`` entry of :meth:`rank2_report`.
+
+        Parameters
+        ----------
+        component : int or sequence of int, optional
+            The components (0-based); default all.
+        ranks : sequence of int, optional
+            The ranks to show, one column each (default ``(1, 2)``).
+        fig : matplotlib.figure.Figure, optional
+            The figure to draw in; default a new one.
+
+        Returns
+        -------
+        PlotResult
+            ``fig``, ``axes`` (rows: components, columns: ranks) and ``stats``: ``{component: {rank: {'Rg', 'D'} or None}}`` (``None``: no readable Guinier region).
+
+        Example
+        -------
+        ::
+
+            result = decomp.plot_guinier_extensibility()
+            result.stats[0][1]['D'], result.stats[0][2]['D']      # rank 1 and rank 2 of the first component
+        """
+        from molass.LowRank.GuinierExtensibility import plot_guinier_extensibility
+        return plot_guinier_extensibility(self, component=component, ranks=ranks, fig=fig)
+
     def recommend_ranks(self, with_r1=True):
         """
         Recommend, per component, whether the interparticle (rank 2) correction is supported (molass-library#434).

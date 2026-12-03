@@ -46,8 +46,11 @@ def _form_factor(q, diameter):
     return 3 * (np.sin(x) - x * np.cos(x)) / x ** 3
 
 
-def guinier_depth(q, I):
-    """(Rg, D) of a profile: line fitted in q Rg 0.7-1.2 (Rg iterated), D = mean departure of ln I below q Rg 0.7 (constant weights). ``None`` if undefined."""
+def guinier_depth_details(q, I):
+    """The Guinier-region line and departure of a profile (the details behind :func:`guinier_depth`; also used by ``Decomposition.plot_guinier_extensibility``).
+
+    Returns ``None`` if undefined, else a dict ``Rg``, ``D``, ``slope``, ``intercept`` (the line ``ln I = intercept + slope q^2`` fitted in q Rg 0.7-1.2) and, for the
+    points with a positive finite intensity: ``q``, ``lnI``, ``ref`` (the reference window) and ``low`` (below q Rg 0.7) masks."""
     q, I = np.asarray(q, dtype=float), np.asarray(I, dtype=float)
     m = (I > 0) & np.isfinite(I)
     x, y = q[m] ** 2, np.log(I[m])
@@ -65,7 +68,13 @@ def guinier_depth(q, I):
     low = qm * rg < REF_LO
     if ref.sum() < 6 or low.sum() < 5:
         return None
-    return rg, float(np.mean(y[low] - (icpt + slope * x[low])))
+    return dict(Rg=rg, D=float(np.mean(y[low] - (icpt + slope * x[low]))), slope=float(slope), intercept=float(icpt), q=qm, lnI=y, ref=ref, low=low)
+
+
+def guinier_depth(q, I):
+    """(Rg, D) of a profile: line fitted in q Rg 0.7-1.2 (Rg iterated), D = mean departure of ln I below q Rg 0.7 (constant weights). ``None`` if undefined."""
+    d = guinier_depth_details(q, I)
+    return None if d is None else (d['Rg'], d['D'])
 
 
 def c2_ratios(M, E, curves, frames, constant=True):
