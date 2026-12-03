@@ -222,6 +222,21 @@ class SsMatrixData(DidYouMeanMixin):
         icurve = self.get_icurve() if pickat is None else self.get_icurve(pickat)
         return icurve.peak_shape()
 
+    def peak_truncation(self, pickat=None):
+        """md.peak_truncation(pickat=None)
+
+        Is the first or the last major peak of the i-curve cut by the start or the end of the data? (molass-library#436) Shorthand for
+        ``get_icurve(pickat).peak_truncation()``, e.g. ``ssd.xr.peak_truncation()``. Use it on corrected data. See
+        :meth:`molass.DataObjects.Curve.Curve.peak_truncation`.
+
+        Returns
+        -------
+        PeakTruncation
+            See :class:`molass.Peaks.Truncation.PeakTruncation`.
+        """
+        icurve = self.get_icurve() if pickat is None else self.get_icurve(pickat)
+        return icurve.peak_truncation()
+
     def set_baseline_method(self, method):
         """Set the baseline method for this data object."""
         self.baseline_method = method

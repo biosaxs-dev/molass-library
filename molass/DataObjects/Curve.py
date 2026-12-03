@@ -173,6 +173,30 @@ class Curve(DidYouMeanMixin):
         from molass.Peaks.PeakShape import peak_shape_impl
         return peak_shape_impl(self)
 
+    def peak_truncation(self):
+        """
+        Is the first or the last major peak cut by the start or the end of the data? (molass-library#436)
+
+        Compares the mean of the first and of the last 10 frames with the apex of the first and of the last major peak; a fraction of 20 % or more flags
+        ``truncated_start`` / ``truncated_end``. Use it on the **corrected** i-curve (a high uncorrected baseline at the edge reads as truncation too).
+        Also available as ``ssd.xr.peak_truncation()``. See :class:`molass.Peaks.Truncation.PeakTruncation`.
+
+        Returns
+        -------
+        PeakTruncation
+            A ``dict`` (``start``, ``end``, ``truncated_start``, ``truncated_end``, ``edge_frames``, ``threshold``; ``messages`` are plain sentences).
+
+        Examples
+        --------
+        ::
+
+            t = ssd.xr.peak_truncation()
+            if t['truncated_end']:
+                print(*t.messages)
+        """
+        from molass.Peaks.Truncation import peak_truncation_impl
+        return peak_truncation_impl(self)
+
     def get_moment(self):
         """Get the moment of the curve.
 

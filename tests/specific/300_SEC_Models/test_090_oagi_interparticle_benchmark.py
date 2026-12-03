@@ -66,3 +66,9 @@ def test_rank2_report_reads_the_lower_q_plot_of_oagi_as_straightened_not_bent_43
         ext = entry["extensibility"]
         assert ext is not None and ext["status"] == "improved"    # D1 -6 % and -7 % at rank 1, -0.4 % and -2.5 % corrected (the author saw the bend in the GUI)
         assert "rank2_adds_bend" not in [f.code for f in entry["findings"]]
+
+
+def test_oagi_is_not_cut_by_the_data_boundary_436(corrected, egh):
+    t = corrected.xr.peak_truncation()
+    assert not t["truncated_start"] and not t["truncated_end"]
+    assert not any("elution ends" in reason or "data start" in reason for reason in corrected.recommend_decomposition_options().reasons)

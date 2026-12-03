@@ -304,6 +304,11 @@ def recommend_decomposition_options(xr_data,
                 f"ranks={opts['ranks']}: the lowest-q intensity is {ratio:.2f} of the Guinier extrapolation "
                 f"(< {lowq_suppression_threshold}), which suggests a repulsive interparticle effect")
 
+    try:
+        opts.reasons.extend(xr_data.peak_truncation().messages)       # a peak cut by the data boundary (molass-library#436)
+    except Exception:
+        pass
+
     return opts
 
 

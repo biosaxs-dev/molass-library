@@ -162,6 +162,33 @@ def profile_shape_change(qv, A_corrected, A_uncorrected, rg):
     return dict(rg=float(rg), high_from=HIGH_FROM, regions=regions)
 
 
+def truncation_findings(trunc, window, n_frames):
+    """The findings of a peak cut by the data boundary for a component whose half-maximum ``window`` (start, stop) reaches that boundary (molass-library#436)."""
+    from molass.Peaks.Truncation import EDGE_FRAMES
+    from molass.LowRank.Findings import Finding
+    out = []
+    if trunc is None:
+        return out
+    if trunc['truncated_end'] and window[1] >= n_frames:
+        out.append(Finding(
+            code='truncated_end',
+            text=trunc.messages[-1],
+            plain="The elution ends inside this component's peak: the baseline cannot be anchored after it and the last frames may carry a drift, which the "
+                  "correction can mistake for an interparticle effect.",
+            region=f"the last frames (the peak window reaches the last of the {n_frames})",
+            check="Compare with a window that stops before the drift, or measure further into the tail.",
+            values=dict(end=trunc['end'], threshold=trunc['threshold'], edge_frames=EDGE_FRAMES)))
+    if trunc['truncated_start'] and window[0] <= 0:
+        out.append(Finding(
+            code='truncated_start',
+            text=trunc.messages[0],
+            plain="The data start inside this component's peak: the baseline cannot be anchored before it.",
+            region="the first frames",
+            check="Compare with a window that starts later, or measure from before the peak.",
+            values=dict(start=trunc['start'], threshold=trunc['threshold'], edge_frames=EDGE_FRAMES)))
+    return out
+
+
 def build_rank2_report(decomp):
     """Build the :class:`Rank2Report` of a :class:`~molass.LowRank.Decomposition.Decomposition` (see ``Decomposition.rank2_report``)."""
     from molass.Guinier.RgConventions import rg_conventions
@@ -175,6 +202,10 @@ def build_rank2_report(decomp):
     xr = decomp.xr
     curves = np.array([np.asarray(c.get_xy()[1], float) for c in decomp.xr_ccurves])
     cond = None if len(curves) < 2 else float(np.linalg.cond(curves / np.linalg.norm(curves, axis=1, keepdims=True)))
+    try:
+        trunc, windows = xr.peak_truncation(), decomp.get_component_windows(0.5)
+    except Exception:
+        trunc, windows = None, None
     _M, _C, P, Pe = decomp.get_xr_matrices()                              # fills (or reuses the cache of) the diagnostics
     _M1, _C1, P1, Pe1 = compute_lowrank_matrices(xr.M, decomp.xr_ccurves, xr.E, [1] * decomp.num_components)
     method = decomp.rank2_method
@@ -205,7 +236,8 @@ def build_rank2_report(decomp):
         entry['rg_corrected'] = rg_conventions(xr.qv, P[:, k], Pe[:, k] if Pe is not None else None)
         entry['rg_uncorrected'] = rg_conventions(xr.qv, P1[:, k], Pe1[:, k] if Pe1 is not None else None)
         entry['extensibility'] = lower_q_extensibility(xr.qv, P[:, k], P1[:, k])
-        entry['findings'] = info.findings() + extensibility_findings(entry['extensibility'], cond)
+        entry['findings'] = info.findings() + extensibility_findings(entry['extensibility'], cond) + (
+            [] if trunc is None else truncation_findings(trunc, windows[k], xr.M.shape[1]))
         rg_changes = [dict(convention=name, uncorrected=float(entry['rg_uncorrected'][name]['Rg']), corrected=float(v['Rg']),
                            change_pct=float((v['Rg'] / entry['rg_uncorrected'][name]['Rg'] - 1) * 100))
                       for name, v in entry['rg_corrected'].items() if name in entry['rg_uncorrected']]

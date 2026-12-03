@@ -1446,7 +1446,17 @@ class Decomposition(DidYouMeanMixin):
             raise ValueError("the second-direction report needs the stated error xr.E, which is missing")
         if frames is None and self.num_components > 1:
             raise ValueError(f"the decomposition has {self.num_components} components: give frames=(start, stop) of one component's peak")
-        return second_direction_report(xr.qv, xr.M, xr.E, frames=frames, q_max=Q_HI if q_max is None else q_max, q_min=q_min)
+        report = second_direction_report(xr.qv, xr.M, xr.E, frames=frames, q_max=Q_HI if q_max is None else q_max, q_min=q_min)
+        try:
+            trunc, n_frames = xr.peak_truncation(), xr.M.shape[1]
+            start, stop = report['window']['frames']
+            if trunc['truncated_end'] and stop >= n_frames:
+                report['notes'].append(trunc.messages[-1] + "; the window reaches the last frame: compare with frames=(start, stop) that stop earlier (molass-library#436)")
+            if trunc['truncated_start'] and start <= 0:
+                report['notes'].append(trunc.messages[0] + "; the window starts at the first frame (molass-library#436)")
+        except Exception:
+            pass
+        return report
 
     def _warn_if_low_q_was_cut(self, ranks):
         """Warn when a rank-2 (interparticle) component is requested on data whose lowest-q points were
