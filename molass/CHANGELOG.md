@@ -34,6 +34,7 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 - `get_xr_matrices().P` / `.C` by name, `Decomposition.get_xr_matrices` docstring names `xr.jv` (frame numbers) next to `xr.qv` (#444, #445).
 
 ### Fixed
+- Clarified the EDM, LKM and GRM time parameters (#451): `edm_curve(..., tI=...)` is the injection instant, the old `t0=` keyword warns and remains an alias, and `EdmComponentCurve.tI` exposes the same value. LKM/GRM `t0` is documented as the hold-up time on the frame-number axis counted from frame 0 when frame-based, and EDM/LKM/GRM docstrings call `R` the retention ratio; incorrect SDM parameter tuples are removed from EDM docstrings.
 - Documented what the soft-bounded `K` is (#450): a continuous number, stable over noise seeds (not quantised), the lowest-q window mean of `|B/A|` of the plain fit, below the model strength at the lowest q of the data (`Phi(2 q R_eff) < 1`) and dependent on the concentration curve used (about 0.09 instead of 0.17 at four times the stated noise, where the refinement ends at a bound); `SoftBoundedInfo` docstring and a test of `estimate_envelope_K`.
 - Documented, tested and measured what `compute_propagated_error` is (#440): exact for the plain fit of a given curve matrix; for a rank-2 corrected profile the statistical error only, a lower bound that was 1.4 times too small at low q and 2-4 times too large at mid and high q against the scatter over noise draws (hard-sphere truths, stated noise).
 

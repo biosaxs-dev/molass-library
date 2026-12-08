@@ -8,8 +8,6 @@ def estimate_edm_init_params(decomposition, **kwargs):
     """
     Estimate column parameters from the initial curve and component curves.
 
-    N, T, N0, t0, poresize
-
     Parameters
     ----------
     decomposition : Decomposition
@@ -19,8 +17,8 @@ def estimate_edm_init_params(decomposition, **kwargs):
         optimization bounds are consumed by the optimizer, not this function.
     Returns
     -------
-    (N, T, N0, t0, poresize) : tuple
-        Estimated parameters for the EDM column.
+    numpy.ndarray
+        Estimated per-component parameters ``(t0, u, a, b, e, Dz, c_inj)``.
     """
     debug = kwargs.get('debug', False)
     

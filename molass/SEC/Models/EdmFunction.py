@@ -4,10 +4,12 @@
     The one documented public function of the nonlinear equilibrium dispersive model (EDM):
     :func:`edm_curve` (molass-library#356).
 """
+import warnings
+
 import numpy as np
 
 
-def edm_curve(x, *, t0=0.0, u, a, b, e, Dz, c_inj):
+def edm_curve(x, *, tI=0.0, t0=None, u, a, b, e, Dz, c_inj):
     """Elution curve of the equilibrium dispersive model (EDM) with a quadratic isotherm.
 
     Outlet concentration of a column of length ``L = 30`` (fixed, in column lengths) after an
@@ -22,8 +24,12 @@ def edm_curve(x, *, t0=0.0, u, a, b, e, Dz, c_inj):
     ----------
     x : array-like
         Time (frame) values.
+    tI : float, optional
+        Injection instant (time shift): the curve is ``edm_func(x - tI, ...)``.
+        Default 0.0.
     t0 : float, optional
-        Time shift: the curve is ``edm_func(x - t0, ...)``. Default 0.
+        Deprecated alias for ``tI``. Passing ``t0`` emits
+        :class:`DeprecationWarning`.
     u : float
         Mobile-phase velocity in column lengths per time unit.
     a : float
@@ -59,7 +65,7 @@ def edm_curve(x, *, t0=0.0, u, a, b, e, Dz, c_inj):
     height, for typical values).
 
     **Linearization of the isotherm.** The isotherm is expanded around the reference concentration
-    ``c0 = 1e-4`` (the ``c0`` of ``edm_func``, not a parameter here): the retention factor uses
+    ``c0 = 1e-4`` (the ``c0`` of ``edm_func``, not a parameter here): the retention ratio uses
     ``gam2 = (a + 3 a b c0) / (1 + b c0)**3``, about ``a``, and the curvature
     ``gam3 = -a b / (1 + b c0)**3``, about ``-a b``. Only the Henry coefficient ``a`` and the local
     curvature ``-a b`` enter.
@@ -85,6 +91,15 @@ def edm_curve(x, *, t0=0.0, u, a, b, e, Dz, c_inj):
     >>> tailing = edm_curve(t, u=0.5, a=1.0, b=1.0, e=0.4, Dz=0.05, c_inj=1.5)     # b > 0
     >>> fronting = edm_curve(t, u=0.5, a=1.0, b=-1.0, e=0.4, Dz=0.05, c_inj=1.5)   # b < 0
     """
+    if t0 is not None:
+        warnings.warn(
+            "t0 is deprecated for edm_curve; use tI for the injection instant",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        if tI != 0.0:
+            raise ValueError("Specify only one of tI and t0")
+        tI = t0
     from molass_legacy.SecTheory.Edm import edm_func
     x = np.asarray(x, dtype=float)
-    return edm_func(x - t0, u, a, b, e, Dz, c_inj)
+    return edm_func(x - tI, u, a, b, e, Dz, c_inj)

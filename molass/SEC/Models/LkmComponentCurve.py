@@ -23,11 +23,12 @@ class LkmComponentCurve(ComponentCurve):
     Pe : float
         Péclet number (shared column parameter).
     t0 : float
-        Dead time in frame units (shared column parameter).
+        Hold-up time on the frame-number axis counted from the first frame.
+        It includes any delay between frame 0 and the injection.
     k_MT : float
         Mass-transfer rate for this component.
     R : float
-        Retention factor for this component (R = tR / t0 ≥ 1).
+        Retention ratio for this component (R = tR / t0 = 1 + k ≥ 1).
     c_inj : float
         Injection concentration (embedded scale parameter).
     rg : float, optional
@@ -48,11 +49,12 @@ class LkmComponentCurve(ComponentCurve):
         Pe : float
             Péclet number.
         t0 : float
-            Dead time (frame units).
+            Hold-up time on the frame-number axis counted from the first frame;
+            it includes any delay between frame 0 and the injection.
         k_MT : float
             Mass-transfer rate.
         R : float
-            Retention factor (R = tR / t0).
+            Retention ratio (R = tR / t0 = 1 + k).
         c_inj : float
             Injection concentration (embedded scale parameter).
         rg : float, optional

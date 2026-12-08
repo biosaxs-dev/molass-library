@@ -13,7 +13,7 @@ class EdmColumn:
     Attributes
     ----------
     params : tuple
-        The parameters of the EDM column (N, T, me, mp, x0, tI, N0, poresize, timescale).
+        The EDM column parameters ``(t0, u, a, b, e, Dz, c_inj)``.
     """
     def __init__(self, params):
         """
@@ -22,7 +22,7 @@ class EdmColumn:
         Parameters
         ----------
         params : tuple
-            The column parameters (N, T, me, mp, x0, tI, N0, poresize, timescale).
+            The EDM column parameters ``(t0, u, a, b, e, Dz, c_inj)``.
         """
         self.params = params
 
@@ -46,7 +46,9 @@ class EdmComponentCurve(ComponentCurve):
     x : array-like
         The x values.
     params : tuple
-        The parameters of the EDM column (N, T, me, mp, x0,
+        The EDM parameters ``(t0, u, a, b, e, Dz, c_inj)``.
+        Here ``t0`` is the injection instant (time shift); use ``tI`` for
+        the compatible public name.
     """
     PARAM_NAMES = ('t0', 'u', 'a', 'b', 'e', 'Dz', 'c_inj')
 
@@ -58,7 +60,7 @@ class EdmComponentCurve(ComponentCurve):
         x : array-like
             The x values.
         params : tuple
-            The column parameters (N, T, me, mp, x0, tI, N0, poresize, timescale).
+            The EDM parameters ``(t0, u, a, b, e, Dz, c_inj)``.
         model : str, optional
             Model tag. Always ``'edm'`` -- t0, u, e, Dz are shared across
             components (the constrained/shared-column parameterisation).
@@ -67,6 +69,11 @@ class EdmComponentCurve(ComponentCurve):
         self.params = params
         self.moment = None
         self.model = model
+
+    @property
+    def tI(self):
+        """Injection instant; read-only alias for params[0] (t0)."""
+        return self.params[0]
     
     def get_y(self, x=None):
         """

@@ -21,7 +21,7 @@ class GRM:
     - Axial dispersion (Péclet number Pe)
     - External film mass transfer (k_ext per component)
     - Intraparticle pore diffusion (D_eff, shared)
-    - Linear adsorption equilibrium (a_star, via retention factor R)
+    - Linear adsorption equilibrium (a_star, via retention ratio R)
     """
 
     def __init__(self, **kwargs):

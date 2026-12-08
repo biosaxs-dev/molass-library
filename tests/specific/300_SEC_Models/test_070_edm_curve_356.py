@@ -21,15 +21,22 @@ def _skew(y, t=T):
 
 
 def test_it_is_the_function_molass_uses():
-    y = edm_curve(T, t0=3.0, b=0.7, c_inj=1.5, **BASE)
+    y = edm_curve(T, tI=3.0, b=0.7, c_inj=1.5, **BASE)
     assert np.array_equal(y, edm_impl(T, 3.0, 0.5, 1.0, 0.7, 0.4, 0.05, 1.5))      # edm_impl's parameter order
     assert np.array_equal(y, edm_func(T - 3.0, 0.5, 1.0, 0.7, 0.4, 0.05, 1.5))
     assert np.array_equal(edm_curve(T, b=0.7, c_inj=1.5, **BASE), edm_func(T, 0.5, 1.0, 0.7, 0.4, 0.05, 1.5))
 
 
+def test_t0_is_a_deprecated_alias_for_tI():
+    with pytest.warns(DeprecationWarning, match="use tI"):
+        old = edm_curve(T, t0=3.0, b=0.7, c_inj=1.5, **BASE)
+    new = edm_curve(T, tI=3.0, b=0.7, c_inj=1.5, **BASE)
+    assert np.array_equal(old, new)
+
+
 def test_arguments_are_keywords():
     sig = inspect.signature(edm_curve)
-    assert [p.name for p in sig.parameters.values() if p.kind is p.KEYWORD_ONLY] == ["t0", "u", "a", "b", "e", "Dz", "c_inj"]
+    assert [p.name for p in sig.parameters.values() if p.kind is p.KEYWORD_ONLY] == ["tI", "t0", "u", "a", "b", "e", "Dz", "c_inj"]
     with pytest.raises(TypeError):
         edm_curve(T, 0.5, 1.0, 1.0, 0.4, 0.05, 1.5)
 

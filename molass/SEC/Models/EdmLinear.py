@@ -17,8 +17,8 @@ Assumptions
 Model parameters
 ----------------
 Pe    : Peclet number  Pe = u*L/D_ax
-t0    : dead time  t0 = L/u  (mobile-phase transit time)
-R     : retention factor  R = t_R / t0 = 1 + F*a  (F = (1-ε)/ε, a = Henry coeff.)
+t0    : hold-up time  t0 = L/u  (mobile-phase transit time)
+R     : retention ratio  R = t_R / t0 = 1 + k  (k is the chromatographic retention factor)
 
 Transfer function (Laplace domain)
 ------------------------------------
@@ -94,10 +94,11 @@ def edm_pdf(x, Pe, t0, R, timescale=None):
         Peclet number  Pe = u*L/D_ax.  Controls axial dispersion width.
         Typical SEC range: 100–1000.
     t0 : float
-        Dead time — mobile-phase transit time (same units as ``x``).
+        Hold-up time (dead/void time) — mobile-phase transit time
+        ``L/u`` (same units as ``x``).
     R : float
-        Retention factor  R = t_R / t0 = 1 + F*a
-        (F = phase ratio = (1-ε)/ε, a = Henry coefficient).
+        Retention ratio  R = t_R / t0 = 1 + k, where ``k`` is the
+        chromatographic retention factor.
     timescale : float or None, optional
         Time rescaling factor for the internal FFT grid.
         If ``None`` (default), chosen automatically as ``80 / (t0 * R)``,

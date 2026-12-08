@@ -26,7 +26,7 @@ Assumptions
 Model parameters
 ----------------
 Pe      : Peclet number  Pe = u*L/D_ax
-t0      : dead time  t0 = L/u  (mobile-phase transit time)
+t0      : hold-up time  t0 = L/u  (mobile-phase transit time)
 k_ext   : external film mass-transfer coefficient [length/time]
 R_p     : particle radius [length]
 D_eff   : effective intraparticle pore diffusivity [length²/time]
@@ -34,9 +34,9 @@ D_eff   : effective intraparticle pore diffusivity [length²/time]
 a_star  : effective intraparticle retention parameter (see Assumptions above)
 F_ratio : phase ratio  F = (1 - ε) / ε  (ε = interstitial porosity)
 
-Retention factor
-----------------
-R_eff = 1 + F_ratio * a_star
+Retention ratio
+---------------
+R_eff = 1 + k_eff = 1 + F_ratio * a_star
 
 Transfer function (Laplace domain, Qamar 2014 eqs. 22–24, 37)
 ---------------------------------------------------------------
@@ -113,7 +113,10 @@ def grm_pdf(x, Pe, t0, k_ext, R_p, D_eff, a_star, F_ratio, c_inj=1.0, t_inj=1.0,
         Peclet number  Pe = u*L/D_ax.  Controls axial dispersion width.
         Typical SEC range: 100–1000.
     t0 : float
-        Dead time — mobile-phase transit time (same units as ``x``).
+        Hold-up time on the elution-time axis. It is ``L/u`` when the injection
+        is at time zero; in frame-based component curves it is the effective
+        hold-up time on an axis counted from frame 0, including any delay
+        between frame 0 and the injection.
     k_ext : float
         External film mass-transfer coefficient [length/time].
         Must use the same length unit as ``R_p``.

@@ -44,7 +44,7 @@ PE_MAX   = 2000.0    # cap for the moment-matching init estimate; BH can explore
                       # (was 20000 -- too high: the kappa2/kappa3 cumulant approximation
                       # this estimator relies on breaks down badly near that bound; see
                       # R_MAX below and molass-library issue #285.)
-R_MAX    = 20.0       # cap on retention factor (tR/t0) for the init estimate, keeping
+R_MAX    = 20.0       # cap on retention ratio (tR/t0) for the init estimate, keeping
                       # (t0, Pe) out of the region where the cumulant approximation is
                       # invalid -- issue #285 measured R up to ~850 there, giving an
                       # actual component curve ~3x narrower than the matched moments.
@@ -117,7 +117,7 @@ def _initial_t0_guess(moment_list):
     Estimate t0 using the large-Pe three-moment formula.
 
     Tries all components and returns the smallest valid estimate,
-    which maximises the retention factor R and gives the most headroom
+    which maximises the retention ratio R and gives the most headroom
     for the outer optimisation.  Falls back to tR_min / 3.0 when no
     component yields a valid three-moment t0 (e.g. nearly-excluded
     proteins where M3 ≈ 0).
@@ -164,11 +164,12 @@ def estimate_lkm_init_params(decomposition, t_inj=1.0, **kwargs):
     Pe : float
         Péclet number (shared column parameter).
     t0 : float
-        Dead time in frame units (shared column parameter).
+        Hold-up time on the frame-number axis counted from frame 0
+        (shared column parameter; includes any delay from frame 0 to injection).
     k_MT_list : list of float
         Mass-transfer rate per component (same units as frame axis).
     R_list : list of float
-        Retention factor per component (R_i = tR_i / t0 ≥ 1).
+        Retention ratio per component (R_i = tR_i / t0 = 1 + k_i ≥ 1).
     scale_list : list of float
         Area scale per component (integral of EGH component curve).
     c_inj : float

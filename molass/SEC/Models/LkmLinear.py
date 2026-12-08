@@ -14,9 +14,9 @@ Assumptions
 Model parameters
 ----------------
 Pe    : Peclet number  Pe = u*L/D_ax
-t0    : dead time  t0 = L/u  (mobile-phase transit time)
+t0    : hold-up time  t0 = L/u  (mobile-phase transit time)
 k_MT  : mass-transfer rate constant [1/time]
-R     : retention factor  R = t_R / t0 = 1 + F*a  (F = (1-ε)/ε, a = Henry coeff.)
+R     : retention ratio  R = t_R / t0 = 1 + k  (k is the chromatographic retention factor)
 
 Transfer function (Laplace domain)
 -----------------------------------
@@ -62,7 +62,10 @@ def lkm_pdf(x, Pe, t0, k_MT, R, c_inj=1.0, t_inj=1.0, timescale=None):
         Peclet number  Pe = u*L/D_ax.  Controls axial dispersion width.
         Typical SEC range: 100–1000.
     t0 : float
-        Dead time — mobile-phase transit time (same units as ``x``).
+        Hold-up time on the elution-time axis. It is ``L/u`` when the injection
+        is at time zero; in frame-based component curves it is the effective
+        hold-up time on an axis counted from frame 0, including any delay
+        between frame 0 and the injection.
     k_MT : float
         Mass-transfer rate constant [1/time], **standard LKM convention**:
         ``dq/dt = k_MT × (a·c − q)``  (ε = mobile-phase porosity).
@@ -73,8 +76,8 @@ def lkm_pdf(x, Pe, t0, k_MT, R, c_inj=1.0, t_inj=1.0, timescale=None):
         user-facing ``k`` differs from ``k_MT``.  Convert with
         ``k_MT = k_solver / (1 − ε)`` before passing to this function.
     R : float
-        Retention factor  R = t_R / t0 = 1 + F*a
-        (F = phase ratio = (1-ε)/ε, a = Henry coefficient).
+        Retention ratio  R = t_R / t0 = 1 + k, where ``k`` is the
+        chromatographic retention factor.
     c_inj : float, optional
         Injection concentration — physical concentration of solute injected at
         the column inlet (units: mass/volume, e.g. g/L).

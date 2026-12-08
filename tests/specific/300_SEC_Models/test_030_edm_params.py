@@ -41,6 +41,7 @@ def test_edm_component_curve_default_model_is_edm():
     p = _make_full_edm_params()
     c = EdmComponentCurve(x, p)
     assert c.model == 'edm'
+    assert c.tI == p[0]
 
 
 # ---------------------------------------------------------------------------

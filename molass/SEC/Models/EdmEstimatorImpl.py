@@ -15,8 +15,6 @@ save_reg_data_fh = None
 
 def guess(x, y, init_params=None, debug=False, debug_info=None):
     """ Guess initial parameters for the EDM model based on the given curve (x, y).
-    N, T, N0, t0, poresize
-
     Parameters
     ----------
     x : array-like
@@ -33,7 +31,7 @@ def guess(x, y, init_params=None, debug=False, debug_info=None):
     Returns
     -------
     params : tuple
-        Estimated parameters (N, T, me, mp, x0, tI, N0, poresize, timescale).
+        Estimated parameters ``(t0, u, a, b, e, Dz, c_inj)``.
     """
 
     if debug:
@@ -76,8 +74,6 @@ def guess(x, y, init_params=None, debug=False, debug_info=None):
 
 def guess_multiple_impl(x, y, xr_ccurves, respect_egh=False, debug=False):
     """ Guess initial parameters for multiple EDM component curves based on the given curve (x, y).
-    N, T, N0, t0, poresize
-
     Parameters
     ----------
     x : array-like

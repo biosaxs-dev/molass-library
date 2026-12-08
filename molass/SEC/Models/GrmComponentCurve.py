@@ -23,7 +23,8 @@ class GrmComponentCurve(ComponentCurve):
     Pe : float
         Péclet number (shared column parameter).
     t0 : float
-        Dead time in frame units (shared column parameter).
+        Hold-up time on the frame-number axis counted from the first frame.
+        It includes any delay between frame 0 and the injection.
     R_p : float
         Particle radius (shared column parameter, same units as k_ext).
     D_eff : float
@@ -36,7 +37,7 @@ class GrmComponentCurve(ComponentCurve):
     k_ext : float
         External film mass-transfer coefficient for this component [length/time].
     R : float
-        Retention factor for this component (R = tR/t0 = 1 + F*a_star).
+        Retention ratio for this component (R = tR/t0 = 1 + k).
     c_inj : float
         Injection concentration (embedded scale parameter).
     rg : float, optional
