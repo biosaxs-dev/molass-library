@@ -15,6 +15,7 @@ contract applies:
 3. The subprocess does NOT need ``elution_recognition``, anomaly masks,
    or original trimming info — all preprocessing is already applied.
 """
+import contextlib
 import os
 import numpy as np
 from importlib import reload
@@ -425,7 +426,58 @@ def _build_auto_recipe(decomposition, method='BH', niter=20, frozen_components=N
     return recipe
 
 
-def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=None, niter=20, method="BH", frozen_components=None, frozen_param_groups=None, trimmed_ssd=None, clear_jobs=True, function_code=None, in_process=False, monitor=True, async_=True, progress='dashboard', max_trials=0, debug=False, _dry_run=False, ns_narrow_bounds=True, ns_adaptive_nsteps=False, ns_nsteps=None, solver_kwargs=None, seed_params=None, constraints=None, pipeline_recipe=None, fronting=None, note=None, seed_source=None):
+THREAD_VARIABLES = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+
+
+def settings_name_for(analysis_folder):
+    """A folder name for the settings and logs of the optimizer subprocess of an analysis: its folder name plus 6 hex digits of a hash of its full path
+    (molass-library#410: two analyses never share it, the same analysis always does)."""
+    import hashlib
+    import re
+    full = os.path.abspath(analysis_folder)
+    base = re.sub(r"[^A-Za-z0-9_.-]+", "_", os.path.basename(os.path.normpath(full)))[:40].strip(".") or "analysis"
+    return f"{base}_{hashlib.sha1(full.lower().encode('utf-8')).hexdigest()[:6]}"
+
+
+def launch_settings(threads, analysis_folder):
+    """``(extra environment, info)`` for the optimizer subprocess: the thread limits of the numerical libraries when ``threads`` is given, and
+    ``MOLASS_SETTINGS_NAME`` (settings and logs folder of the legacy code under ``~/.KekTools``) derived from the analysis folder unless the caller set
+    the variable. ``info`` (``threads``, ``settings_name``) goes into the run manifest."""
+    extra = {}
+    if threads is not None:
+        extra.update({name: str(int(threads)) for name in THREAD_VARIABLES})
+    name = os.environ.get("MOLASS_SETTINGS_NAME", "").strip()
+    if not name:
+        name = settings_name_for(analysis_folder)
+        extra["MOLASS_SETTINGS_NAME"] = name
+    return extra, {"threads": None if threads is None else int(threads), "settings_name": name}
+
+
+@contextlib.contextmanager
+def optimizer_environment(extra):
+    """Add ``extra`` to the environment of the optimizer subprocess that ``BackRunner.run`` starts, and to nothing else: the legacy code of this
+    process reads ``MOLASS_SETTINGS_NAME`` whenever it saves its settings, so the variable must not change in ``os.environ`` meanwhile."""
+    import molass_legacy.Optimizer.BackRunner as backrunner
+    real = backrunner.subprocess
+
+    class _Subprocess:
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        @staticmethod
+        def Popen(*args, env=None, **kwargs):
+            merged = dict(os.environ if env is None else env)
+            merged.update(extra)
+            return real.Popen(*args, env=merged, **kwargs)
+
+    backrunner.subprocess = _Subprocess()
+    try:
+        yield
+    finally:
+        backrunner.subprocess = real
+
+
+def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=None, niter=20, method="BH", frozen_components=None, frozen_param_groups=None, trimmed_ssd=None, clear_jobs=True, function_code=None, in_process=False, monitor=True, async_=True, progress='dashboard', max_trials=0, debug=False, _dry_run=False, ns_narrow_bounds=True, ns_adaptive_nsteps=False, ns_nsteps=None, solver_kwargs=None, seed_params=None, constraints=None, pipeline_recipe=None, fronting=None, note=None, seed_source=None, seed=1234, threads=None):
     """
     Make a rigorous decomposition using a given RG curve.
 
@@ -653,6 +705,18 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
         )
         monitor = False
 
+    # The random seed of the optimizer and the thread limit of its subprocess (#408, #410): checked before anything is made.
+    if isinstance(seed, bool) or int(seed) != seed:
+        raise ValueError(f"seed must be an integer (the random seed of the optimizer), not {seed!r}. Nothing was started.")
+    seed = int(seed)
+    if threads is not None:
+        if isinstance(threads, bool) or int(threads) != threads or threads < 1:
+            raise ValueError(f"threads must be a positive integer or None, not {threads!r}. Nothing was started.")
+        if in_process:
+            import warnings as _w
+            _w.warn("threads limits the optimizer subprocess (in_process=False) only; it is ignored for in_process=True "
+                    "(set OMP_NUM_THREADS before importing numpy, or use threadpoolctl)", UserWarning, stacklevel=3)
+
     # Dry-run mode: fire all pre-flight checks (above) and return without
     # building the optimizer.  Used by tests to verify warnings and guards
     # without running the full heavy pipeline.  (molass-library#165)
@@ -772,6 +836,8 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
                                    seeded_from=seed_source if seed_source is not None else "seed_params")
 
     if pipeline_recipe is not None:
+        # the random seed of the optimizer (not the starting vector, which is ``seed_params``)
+        pipeline_recipe = dict(pipeline_recipe, optimizer_seed=seed)
         pipeline_recipe = with_provenance(pipeline_recipe, analysis_folder, note)
     # Suppress verbose legacy output unless debug=True.
     # The pre-optimization pipeline (folder setup, dataset construction,
@@ -816,6 +882,7 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
                 in_process=in_process,
                 monitor=monitor,
                 analysis_folder=analysis_folder,
+                seed=seed,
                 status="starting",
                 phase="folders_prepared",
             )
@@ -957,6 +1024,7 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
                 x_shifts=x_shifts, clear_jobs=clear_jobs, debug=debug,
                 work_folder_callback=_on_folder_ready,
                 stop_event=run_info._stop_event,
+                seed=seed,
                 ns_narrow_bounds=ns_narrow_bounds,
                 ns_adaptive_nsteps=ns_adaptive_nsteps,
                 ns_nsteps=ns_nsteps,
@@ -1019,6 +1087,7 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
                 mon = MplMonitor.for_run_info(run_info, niter=niter,
                                               max_trials=max_trials,
                                               function_code=function_code)
+                mon.seed = seed                 # the later trials of the monitor count up from it
                 mon.create_dashboard()
                 mon.show()
                 mon.start_watching()
@@ -1053,7 +1122,9 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
             shutil.rmtree(_jobs_dir)
 
     runner = BackRunner(xr_only=optimizer.get_xr_only(), shared_memory=False)
-    runner.run(optimizer, init_params, niter=niter, x_shifts=x_shifts, debug=debug)
+    _launch_env, _launch_info = launch_settings(threads, analysis_folder)
+    with optimizer_environment(_launch_env):
+        runner.run(optimizer, init_params, niter=niter, seed=seed, x_shifts=x_shifts, debug=debug)
     try:
         from molass.Rigorous.RunRegistry import write_run_manifest, update_run_manifest
         sub_pid = getattr(runner.process, "pid", None)
@@ -1064,12 +1135,14 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
             in_process=False, monitor=monitor,
             analysis_folder=analysis_folder,
             subprocess_pid=sub_pid,
+            seed=seed, **_launch_info,
             status="running",
         )
         update_run_manifest(
             analysis_folder,
             work_folder=runner.working_folder,
             subprocess_pid=sub_pid,
+            seed=seed, **_launch_info,
             status="running",
         )
     except Exception:
@@ -1130,6 +1203,7 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
             clear_jobs=False,
         )
         mon.dsets = dsets
+        mon.seed = seed                     # the later trials of the monitor count up from it
         mon.monitor_optimizer = None
         mon.input_folder = _original_in_folder
         from molass.PlotUtils.AnomalyBands import get_anomaly_mask_from_ssd

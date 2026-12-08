@@ -12,10 +12,16 @@
     the output is not a terminal (a redirected file, CI, a captured subprocess), where a bar cannot
     update in place and only fills the output with one line per update. ``set_progress(True)`` or
     ``MOLASS_PROGRESS=1`` turns them on there as well.
+
+    Style (molass-library#256): in a Jupyter kernel the bars are **text** bars written to the cell's stdout stream (at most one update per second),
+    not ``tqdm.notebook`` widgets. A widget keeps its state in the kernel only; the saved notebook holds its first frame (``0%|          | 0/1499``)
+    for ever, so a reader of the file (an AI tool, ``git diff``, a human after a kernel restart) takes a finished cell for a hung one. A text
+    bar ends in the stream as the last state (``100%|##########| 1499/1499``). ``MOLASS_PROGRESS_STYLE=widget`` brings the widgets back.
 """
 import os
 import sys
 from tqdm.auto import tqdm as _tqdm
+from tqdm.std import tqdm as _text_tqdm
 from molass.Global.Streams import stdout_or_null
 
 _OFF_VALUES = ("0", "false", "off", "no")
@@ -97,4 +103,12 @@ def tqdm(*args, **kwargs):
     """
     kwargs.setdefault('file', stdout_or_null())
     kwargs.setdefault('disable', not _resolve(kwargs['file']))
+    if _in_jupyter_kernel() and not _widget_style():
+        kwargs.setdefault('mininterval', 1.0)       # a text bar leaves every update in the saved stream: keep them few
+        return _text_tqdm(*args, **kwargs)
     return _tqdm(*args, **kwargs)
+
+
+def _widget_style():
+    """``True`` when ``MOLASS_PROGRESS_STYLE=widget`` asks for ``tqdm.notebook`` widgets in a Jupyter kernel (molass-library#256)."""
+    return os.environ.get("MOLASS_PROGRESS_STYLE", "").strip().lower() == "widget"

@@ -1588,6 +1588,9 @@ class RunInfo:
               ``'completed'``, ``'failed'``, ``'unknown'``.  Derived from
               the manifest's ``status`` field plus any
               ``subprocess_returncode`` available.
+            - ``error`` (str or None): the last line of the traceback when the optimizer subprocess died before
+              its first callback (an empty ``callback.txt`` and a traceback in ``optimizer_stderr.txt``), with the
+              job and the file to read; ``phase`` is then ``'failed'`` (#205). ``None`` otherwise.
             - ``n_callbacks`` (int): number of callback invocations recorded
               in ``callback.txt`` so far.  For BH this equals the number of
               hops; for DE it equals the number of new-best improvements found.
@@ -1723,6 +1726,8 @@ class RunInfo:
             phase = "running"
         elif rc is not None and rc != 0:
             phase = "failed"
+        elif status == "failed":
+            phase = "failed"
         elif rc == 0 or status == "completed":
             phase = "completed"
         elif status in ("running", "starting"):
@@ -1771,8 +1776,21 @@ class RunInfo:
             except (ValueError, TypeError):
                 elapsed_s = None
 
+        # A subprocess that died before its first callback leaves only a traceback file (#205).
+        error = (manifest or {}).get("error")
+        if error is None and analysis_folder and not self.is_alive and phase != "completed":
+            try:
+                from molass.Rigorous.RunRegistry import subprocess_error
+                found = subprocess_error(analysis_folder)
+            except Exception:
+                found = None
+            if found is not None and not (sub_pid is not None and self._is_subprocess_alive()):
+                error = f"job {found['job']}: {found['message']} (see {found['file']})"
+                phase = "failed"
+
         return {
             "phase": phase,
+            "error": error,
             "n_callbacks": n_callbacks,
             "n_evals": n_callbacks,  # deprecated alias, remove in future release (#231)
             "n_jobs": n_jobs,

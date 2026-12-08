@@ -1895,6 +1895,78 @@ class Decomposition(DidYouMeanMixin):
             self.paired_ranges = make_v1report_ranges_impl(self, self.ssd, mapped_curve, area_ratio, concentration_datatype, debug=debug)
         return self.paired_ranges
 
+    def get_r_matrix(self, ranks=None, weighted=False, singular_values='left', include_elution=True):
+        """The R matrix of this decomposition, ``P_true = P_svd R``, as one call (molass-library#447).
+
+        ``R`` writes the component profiles in the basis of the leading singular vectors of the data; its singular values, ``|det R|``, the
+        angles between the components and the non-negativity window say how ambiguous the decomposition is (for SAMPLE1, Q1, GRM: singular
+        values 1.72 / 0.23 / 0.005, components within 17 degrees, a profile stays non-negative within about 19 degrees). See
+        :mod:`molass.LowRank.RMatrix` for the result (:class:`~molass.LowRank.RMatrix.RMatrix`: ``R``, polar factors ``S`` and ``Q``,
+        ``singular_values``, ``abs_det``, ``angles_deg``, ``outside_span``, ``nonnegativity_window_deg``, ``elution``, ``to_dict()``).
+
+        **Conventions.** The matrix that is decomposed is ``xr.M`` (``weighted=True``: every q row divided by its median error, the whitening
+        of the denoising, the profiles likewise); ``singular_values='left'`` (default) puts the singular values into the coefficients
+        (``P_svd = U_k``, as in Supplementary Text S1), ``'split'`` splits them evenly (``U_k S_k^(1/2)``, the REGALS convention); the component
+        profiles have unit length (R is defined up to a scale per column); the sign of ``u1`` makes the profiles' coordinates positive and
+        ``u2``, ``u3`` ... follow the first component, so **only ``abs(det R)`` is meaningful**; ``k`` is the number of components, with the ranks of
+        :meth:`get_xr_matrices`.
+
+        Parameters
+        ----------
+        ranks : list of int, optional
+            As in :meth:`get_xr_matrices` (e.g. ``[2]`` for the rank-2 profile of one component).
+        weighted : bool, optional
+            Decompose the error-weighted matrix (needs ``xr.E``).
+        singular_values : {'left', 'split'}, optional
+        include_elution : bool, optional
+            Also the dual picture for the elution curves (``result.elution``).
+
+        Returns
+        -------
+        RMatrix
+        """
+        from molass.LowRank.RMatrix import compute_r_matrix
+        matrices = self.get_xr_matrices(ranks=ranks)
+        return compute_r_matrix(self.xr.M, matrices.P, C=matrices.C if include_elution else None,
+                                E=self.xr.E if weighted else None, weighted=weighted, singular_values=singular_values)
+
+    def get_pr(self, component=None, dmax=None, clean_up=True):
+        """The pair distance distribution P(r) of the components (molass-library#200).
+
+        Transforms the scattering profile of each component (``get_xr_matrices()`` at the current ranks: ``q``, ``P``, ``Pe``) with the
+        indirect Fourier transform of DENSS (``Sasrec``, Shannon channels), the same transform ``estimate_dmax`` runs to find Dmax.
+
+        Parameters
+        ----------
+        component : int or None
+            ``None`` (default): a list with one :class:`~molass.SAXS.PrCurve.PrCurve` per component. An index: that component's curve.
+        dmax : float or None
+            Use this Dmax instead of estimating it. The estimate takes tens of seconds per profile (about 40 s for 200 points) and can be too
+            large for a sharp-edged shape (116 for a sphere of 80); with a Dmax given the transform takes a fraction of a second.
+        clean_up : bool
+            Let the Dmax estimate clean the data first.
+
+        Returns
+        -------
+        PrCurve or list of PrCurve
+            ``r, P, Perr, dmax = decomp.get_pr(component=0)`` unpacks; the curve also has ``rg`` (from P(r)), ``I0``, ``mwVp``, ``mwVc`` and
+            the full ``sasrec``.
+
+        Examples
+        --------
+        >>> r, P, Perr, dmax = decomp.get_pr(component=0)
+        >>> [curve.dmax for curve in decomp.get_pr()]
+        """
+        from molass.SAXS.PrCurve import compute_pr
+        matrices = self.get_xr_matrices()
+        q = self.xr.qv
+        n = matrices.P.shape[1]
+        if component is not None and not 0 <= component < n:
+            raise IndexError(f"component {component} is out of range: the decomposition has {n} component(s) (0 ... {n - 1})")
+        indices = range(n) if component is None else [component]
+        curves = [compute_pr(q, matrices.P[:, k], matrices.Pe[:, k], dmax=dmax, clean_up=clean_up, component=k) for k in indices]
+        return curves if component is None else curves[0]
+
     def get_proportions(self):
         """
         Get the relative area fractions of the XR components.
@@ -2262,6 +2334,8 @@ class Decomposition(DidYouMeanMixin):
                             num_jobs=1,
                             on_round_start=None,
                             stop_check=None,
+                            seed=1234,
+                            threads=None,
                             **kwargs):
         """
         Perform a rigorous decomposition.
@@ -2371,7 +2445,31 @@ class Decomposition(DidYouMeanMixin):
             Only used when ``num_jobs > 1``. Called with no arguments before
             each round launches; return a truthy value to abort the remaining
             rounds (the round already in flight is not interrupted by this --
-            call ``run_info.stop()`` for that).
+            call ``run_info.stop()`` for that). A stop request written from another process
+            (``molass.stop_analysis(folder)``, a file ``optimized/STOP``, #409) is honored at the same
+            place; a request left by an earlier run is removed when a call starts.
+        seed : int, optional
+            The random seed of the optimizer (default 1234, what every run used before the argument
+            existed). It is passed to the optimizer subprocess (``seed.txt`` of every job says
+            ``seed=...``), recorded as ``optimizer_seed`` in ``recipe.json`` and as ``seed`` in
+            ``RUN_MANIFEST.json``, and used by the in-process runner. **Not** the starting vector (that is
+            ``seed_params``). The search is deterministic: the same recipe, the same data, the same seed
+            and the same library versions give the same trajectory (a run of the GUI's recipe with seed
+            1234 followed the GUI run exactly, #408); the later trials of a monitor count up from the seed.
+            Results can still differ between machines (#386): the seed does not fix a different BLAS, numpy
+            or a float comparison in the quick decomposition that precedes it. Every round of ``num_jobs``
+            uses the same seed.
+        threads : int or None, optional
+            Limit the threads of the numerical libraries (``OMP_NUM_THREADS``, ``MKL_NUM_THREADS``,
+            ``OPENBLAS_NUM_THREADS``) of the optimizer subprocess. Default ``None``: no limit, the
+            subprocess uses every core its BLAS finds, so several runs (or a GUI run next to them) slow
+            each other down (#410: 137 -> 201 s per callback); 2 is a sensible value for four parallel
+            runs. Applies to ``in_process=False`` only (a warning is given otherwise). The subprocess
+            also gets its own settings and log folder under ``~/.KekTools``, named after the analysis folder
+            (``MOLASS_SETTINGS_NAME``, unless you set it yourself before the call); both values are in
+            ``RUN_MANIFEST.json`` (``threads``, ``settings_name``). The calling process keeps the settings
+            folder named after its script: parallel *scripts* of the same name still share that one
+            (set ``MOLASS_SETTINGS_NAME`` before ``import molass``).
         in_process : bool, optional
             If False (default), use the recipe-based subprocess path: the optimizer
             runs in a separate OS process, isolating it from crashes and from the
@@ -2581,6 +2679,10 @@ class Decomposition(DidYouMeanMixin):
         if rgcurve is None:
             rgcurve = self.get_rg_curve()  # cached; avoids redundant Guinier fit on repeated calls (#248)
 
+        if not _dry_run:
+            from molass.Rigorous.StopRequest import clear_stop_request
+            clear_stop_request(analysis_folder)              # a request of an earlier run must not stop this one (#409)
+
         if num_jobs > 1:
             if async_:
                 raise ValueError(
@@ -2602,12 +2704,15 @@ class Decomposition(DidYouMeanMixin):
             for round_idx in range(num_jobs):
                 if stop_check is not None and stop_check():
                     break
+                from molass.Rigorous.StopRequest import stop_wanted
+                if stop_wanted(analysis_folder):
+                    break                                    # molass.stop_analysis(), #409
                 # async_=True internally so run_info exists (for on_round_start) before
                 # this round's wait() blocks -- the overall call still blocks the caller
                 # per the async_=False contract enforced above.
                 # the seed starts job 000 only: later rounds continue from the best parameters of all rounds so
                 # far (an explicit seed would take priority over that and restart every round from the seed, #396)
-                run_info = make_rigorous_decomposition_impl(self, rgcurve, analysis_folder=analysis_folder, method=method, niter=niter, frozen_components=frozen_components, frozen_param_groups=frozen_param_groups, trimmed_ssd=trimmed_ssd, clear_jobs=(round_idx == 0), function_code=function_code, in_process=in_process, monitor=monitor, async_=True, progress=progress, max_trials=max_trials, debug=debug, _dry_run=_dry_run, ns_narrow_bounds=ns_narrow_bounds, ns_adaptive_nsteps=ns_adaptive_nsteps, ns_nsteps=ns_nsteps, solver_kwargs=solver_kwargs, seed_params=(seed_params if round_idx == 0 else None), constraints=constraints, pipeline_recipe=pipeline_recipe, fronting=fronting, note=note, seed_source=seed_source)
+                run_info = make_rigorous_decomposition_impl(self, rgcurve, analysis_folder=analysis_folder, method=method, niter=niter, frozen_components=frozen_components, frozen_param_groups=frozen_param_groups, trimmed_ssd=trimmed_ssd, clear_jobs=(round_idx == 0), function_code=function_code, in_process=in_process, monitor=monitor, async_=True, progress=progress, max_trials=max_trials, debug=debug, _dry_run=_dry_run, ns_narrow_bounds=ns_narrow_bounds, ns_adaptive_nsteps=ns_adaptive_nsteps, ns_nsteps=ns_nsteps, solver_kwargs=solver_kwargs, seed_params=(seed_params if round_idx == 0 else None), constraints=constraints, pipeline_recipe=pipeline_recipe, fronting=fronting, note=note, seed_source=seed_source, seed=seed, threads=threads)
                 if run_info is None:
                     return None  # _dry_run=True: pre-flight checks done, nothing to run/wait on
                 if on_round_start is not None:
@@ -2615,7 +2720,7 @@ class Decomposition(DidYouMeanMixin):
                 run_info.wait(timeout=0)
             return run_info
 
-        return make_rigorous_decomposition_impl(self, rgcurve, analysis_folder=analysis_folder, method=method, niter=niter, frozen_components=frozen_components, frozen_param_groups=frozen_param_groups, trimmed_ssd=trimmed_ssd, clear_jobs=clear_jobs, function_code=function_code, in_process=in_process, monitor=monitor, async_=async_, progress=progress, max_trials=max_trials, debug=debug, _dry_run=_dry_run, ns_narrow_bounds=ns_narrow_bounds, ns_adaptive_nsteps=ns_adaptive_nsteps, ns_nsteps=ns_nsteps, solver_kwargs=solver_kwargs, seed_params=seed_params, constraints=constraints, pipeline_recipe=pipeline_recipe, fronting=fronting, note=note, seed_source=seed_source)
+        return make_rigorous_decomposition_impl(self, rgcurve, analysis_folder=analysis_folder, method=method, niter=niter, frozen_components=frozen_components, frozen_param_groups=frozen_param_groups, trimmed_ssd=trimmed_ssd, clear_jobs=clear_jobs, function_code=function_code, in_process=in_process, monitor=monitor, async_=async_, progress=progress, max_trials=max_trials, debug=debug, _dry_run=_dry_run, ns_narrow_bounds=ns_narrow_bounds, ns_adaptive_nsteps=ns_adaptive_nsteps, ns_nsteps=ns_nsteps, solver_kwargs=solver_kwargs, seed_params=seed_params, constraints=constraints, pipeline_recipe=pipeline_recipe, fronting=fronting, note=note, seed_source=seed_source, seed=seed, threads=threads)
 
     def score(self, trimmed_ssd=None, analysis_folder=None,
               function_code=None, debug=False, progress_cb=None, use_stored_params=True):

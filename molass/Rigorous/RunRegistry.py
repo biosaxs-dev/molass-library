@@ -231,6 +231,40 @@ def _latest_job_activity(folder, names=("callback.txt", "optimizer.log")):
     return latest
 
 
+def subprocess_error(folder):
+    """The crash of the newest job's optimizer subprocess, or ``None`` (molass-library#205).
+
+    A subprocess that dies while it starts (for example while it rebuilds the data) leaves an empty ``callback.txt`` and the
+    traceback in ``optimizer_stderr.txt``; nothing else says so: ``n_callbacks`` stays 0 and the run looks idle. Returns
+    ``{'job': '001', 'file': path, 'message': 'ValueError: ...'}`` when the newest job folder of the analysis ``folder`` has
+    no callback entry and a traceback in its stderr file. It cannot tell a crash from a process that is still writing its
+    warnings: call it when no process is alive.
+    """
+    jobs_folder = os.path.join(folder, "optimized", "jobs")
+    try:
+        names = sorted(n for n in os.listdir(jobs_folder) if os.path.isdir(os.path.join(jobs_folder, n)))
+    except OSError:
+        return None
+    if not names:
+        return None
+    job = os.path.join(jobs_folder, names[-1])
+    try:
+        if os.path.getsize(os.path.join(job, "callback.txt")) > 0:
+            return None
+    except OSError:
+        pass                                                       # no callback file at all counts as no entry
+    path = os.path.join(job, "optimizer_stderr.txt")
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read(200000)
+    except OSError:
+        return None
+    if "Traceback (most recent call last)" not in text:
+        return None
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return {"job": names[-1], "file": path, "message": lines[-1] if lines else ""}
+
+
 def _manifest_stamp(manifest):
     """Epoch seconds of the last write of the manifest (``last_updated``, else ``start_time``)."""
     for key in ("last_updated", "start_time"):
@@ -294,8 +328,12 @@ def refresh_run_manifest(folder, stale_after_s=STALE_AFTER_S):
             new_status, source = ("running", "job_files") if chained else (status, "stored")
         else:
             recent = last_activity is not None and time.time() - last_activity < stale_after_s
+            error = None if (sub_pid is not None and _pid_alive(sub_pid)) else subprocess_error(folder)
             if sub_pid is not None and _pid_alive(sub_pid):
                 new_status, source = "running", "pid"
+            elif error is not None:
+                new_status, source = "failed", "stderr"          # the subprocess died before its first callback (#205)
+                changes["error"] = f"job {error['job']}: {error['message']} (see {error['file']})"
             elif recent:
                 new_status, source = "running", "job_files"
             elif status in ("running", "starting") and (sub_pid is not None or last_activity is not None):

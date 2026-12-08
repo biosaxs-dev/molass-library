@@ -239,6 +239,14 @@ class SecSaxsData(DidYouMeanMixin):
         parts.append(f"trimmed={self.trimmed}")
         return f"SecSaxsData({', '.join(parts)})"
 
+    @property
+    def is_corrected(self):
+        """Whether the baseline was subtracted: ``True`` for the result of :meth:`corrected_copy` (molass-library#406).
+
+        ``quick_decomposition`` of trimmed data that are not corrected gives another decomposition than the pipeline of the recipes
+        (trim, **correct**, decompose); ``AnalysisInfo.trimmed`` is such data (the right object for ``trimmed_ssd=``)."""
+        return bool(getattr(self, 'corrected', False))
+
     def has_xr(self):
         """ssd.has_xr()
 
@@ -1486,6 +1494,13 @@ class SecSaxsData(DidYouMeanMixin):
             A Decomposition object which contains the decomposition result.
         """
         
+        if getattr(self, 'trimmed', False) and not getattr(self, 'is_corrected', True):
+            import warnings
+            warnings.warn(
+                "quick_decomposition() was called on trimmed data whose baseline is not corrected. The pipeline of the recipes and of the "
+                "tutorials corrects first, and the results differ (one start scored SV -100 here and 73 corrected, molass-library#406): "
+                "use ssd.trimmed_copy().corrected_copy().quick_decomposition(...). Keep the uncorrected data for "
+                "optimize_rigorously(trimmed_ssd=...).", UserWarning, stacklevel=2)
         debug = kwargs.get('debug', False)
         # Validate kwargs to catch typos early (issue #64); the accepted names live in LowRank/QuickOptions.py (#301)
         from molass.LowRank.QuickOptions import check_known_kwargs

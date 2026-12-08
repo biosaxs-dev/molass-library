@@ -128,6 +128,12 @@ class AnalysisStatus:
         return None if last is None else max(0.0, (datetime.now() - last).total_seconds())
 
     @property
+    def stop_request(self):
+        """A pending stop request (``molass.stop_analysis``, #409) as a dict (``after_job``, ``requested``, ``force``), else ``None``."""
+        from molass.Rigorous.StopRequest import read_stop_request
+        return read_stop_request(self.analysis_folder)
+
+    @property
     def note(self):
         """The note given to ``optimize_rigorously(note=...)`` (``None`` if there is none), molass-library#357."""
         return self.recipe.get('note')
@@ -280,6 +286,13 @@ class AnalysisStatus:
             lines.append(f"note: {self.note}")
         if self.manifest is not None:
             lines.append(f"status: {self.manifest.get('status')} ({self.manifest.get('phase')})")
+            if self.manifest.get('error'):
+                lines.append(f"error: {self.manifest['error']}")
+        stop = self.stop_request
+        if stop is not None:
+            after = stop.get('after_job')
+            lines.append("stop requested" + (" before the next job" if after is None else f" after job {int(after):03d}")
+                         + (f" (at {stop['requested']})" if stop.get('requested') else ""))
         if self.is_active:
             rate, since = self.seconds_per_callback, self.seconds_since_callback
             parts = [f"{self.n_iterations} callbacks"]
@@ -304,6 +317,8 @@ class AnalysisStatus:
                          + ("" if self.start_fv is None else f", start fv={self.start_fv:.4f}") + ")")
         if r.get('forked_from') is not None:
             lines.append(f"forked from: {r['forked_from']}")
+        for key, change in ((r.get('forked_changes') or {}).get('decomp_params') or {}).items():
+            lines.append(f"  quick decomposition {key}: {change.get('from')} -> {change.get('to')}")
         lines.append(f"jobs: {self.n_jobs}, iterations: {self.n_iterations}, "
                      f"rejected (non-finite): {self.n_nonfinite}, stalled jobs: {self.stalled_jobs}")
         for j in self.jobs:

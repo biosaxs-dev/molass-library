@@ -113,6 +113,23 @@ class AnalysisInfo(AnalysisStatus):
             return None
         return get()
 
+    def quick_decomposition(self, **hints):
+        """The initial decomposition of this analysis with other quick-decomposition hints, no folder and no rebuild of the data (molass-library#406).
+
+        Runs the pipeline of the recipe from ``self.trimmed`` on (**correct** the baseline with the recipe's ``baseline_params``, quick
+        decomposition, upgrade to the model, ranks), with ``hints`` (``proportions``, ``xr_peakpositions``, ``num_components``, ...) replacing
+        those of ``recipe['decomp_params']``; ``proportions`` and ``xr_peakpositions`` exclude each other, ``None`` removes a hint. Start a
+        rigorous run from it with ``molass.fork_analysis(folder, new_folder, decomp_params=hints)`` or
+        ``decomp.optimize_rigorously(trimmed_ssd=info.trimmed, ...)``.
+
+        ``self.trimmed`` itself is the trimmed, **uncorrected** data (the right object for ``trimmed_ssd=`` when scoring): calling its
+        ``quick_decomposition()`` skips the baseline correction (and warns).
+
+        Raises ``ValueError`` when the quick decomposition returns another number of components than the recipe asks for.
+        """
+        from molass.Rigorous.RecipeRunner import decomposition_from_recipe
+        return decomposition_from_recipe(self.recipe, self.trimmed, hints)
+
     def describe(self):
         """List the main post-analysis accessors available from this loaded result."""
         if self.result is None:

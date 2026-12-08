@@ -61,6 +61,27 @@ def _bundled_dataset_folder(name):
     return None
 
 
+def merge_decomp_params(base, hints):
+    """The ``decomp_params`` of a recipe with other hints applied (molass-library#405, #406).
+
+    Each key of ``hints`` replaces the key of ``base``; a value of ``None`` removes it. ``proportions`` and ``xr_peakpositions`` exclude each
+    other: giving one drops the other (and ``rg_order_weight``, which belongs to ``proportions``, when ``xr_peakpositions`` is given).
+    """
+    merged = dict(base or {})
+    hints = dict(hints or {})
+    if hints.get('proportions') is not None:
+        merged.pop('xr_peakpositions', None)
+    if hints.get('xr_peakpositions') is not None:
+        merged.pop('proportions', None)
+        merged.pop('rg_order_weight', None)
+    for key, value in hints.items():
+        if value is None:
+            merged.pop(key, None)
+        else:
+            merged[key] = value
+    return merged
+
+
 def resolve_input_folder(analysis_folder, recipe, in_folder=None):
     """Find the folder holding the input data of an analysis, in order of portability (#348).
 
@@ -88,6 +109,10 @@ def resolve_input_folder(analysis_folder, recipe, in_folder=None):
     if dataset_folder is not None:
         return dataset_folder
 
+    if analysis_folder is None:
+        raise FileNotFoundError(
+            "The recipe names no bundled dataset that is installed here, and there is no analysis folder to read in_folder.txt from. "
+            "Pass in_folder=<the folder holding the data>.")
     jobs_folder = os.path.join(analysis_folder, "optimized", "jobs")
     stored = None
     if os.path.isdir(jobs_folder):
@@ -122,8 +147,12 @@ def resolve_input_folder(analysis_folder, recipe, in_folder=None):
         f"Pass in_folder=<the folder holding the data> to override.")
 
 
-def rebuild_decomposition_from_recipe(analysis_folder, in_folder=None, debug=False, progress_cb=None):
+def rebuild_decomposition_from_recipe(analysis_folder, in_folder=None, debug=False, progress_cb=None, decomp_params=None):
     """Rebuild (ssd, trimmed, decomp, recipe) from an analysis_folder's recipe.json.
+
+    ``analysis_folder`` may also be a **recipe dict** (the contents of a ``recipe.json``): no folder is needed then, but the data are found only
+    through the bundled ``dataset`` of the recipe or ``in_folder`` (#406). ``decomp_params`` replaces hints of the quick decomposition
+    (``proportions``, ``xr_peakpositions``, ``num_components``, ...; see :func:`merge_decomp_params`) without a recipe of its own (#405, #406).
 
     Replays the same SSD -> trim -> correct -> quick_decomposition -> upgrade
     pipeline used when the analysis_folder was first created, using recipe.json
@@ -161,21 +190,26 @@ def rebuild_decomposition_from_recipe(analysis_folder, in_folder=None, debug=Fal
     """
     from molass.Global.Quiet import quiet_legacy
     with quiet_legacy(debug):
-        return _rebuild_decomposition_from_recipe(analysis_folder, in_folder, progress_cb=progress_cb)
+        return _rebuild_decomposition_from_recipe(analysis_folder, in_folder, progress_cb=progress_cb, decomp_params=decomp_params)
 
 
-def _rebuild_decomposition_from_recipe(analysis_folder, in_folder=None, progress_cb=None):
+def _rebuild_decomposition_from_recipe(analysis_folder, in_folder=None, progress_cb=None, decomp_params=None, trimmed=None):
     import os, json
 
-    analysis_folder = os.path.abspath(analysis_folder)
-    optimizer_folder = os.path.join(analysis_folder, "optimized")
-    recipe_file = os.path.join(optimizer_folder, 'recipe.json')
-    if not os.path.exists(recipe_file):
-        raise FileNotFoundError(f"recipe.json not found at {recipe_file}")
-    with open(recipe_file) as f:
-        recipe = json.load(f)
+    if isinstance(analysis_folder, dict):
+        recipe = dict(analysis_folder)
+        analysis_folder = None
+    else:
+        analysis_folder = os.path.abspath(analysis_folder)
+        optimizer_folder = os.path.join(analysis_folder, "optimized")
+        recipe_file = os.path.join(optimizer_folder, 'recipe.json')
+        if not os.path.exists(recipe_file):
+            raise FileNotFoundError(f"recipe.json not found at {recipe_file}")
+        with open(recipe_file) as f:
+            recipe = json.load(f)
 
-    in_folder = resolve_input_folder(analysis_folder, recipe, in_folder=in_folder)
+    if trimmed is None:
+        in_folder = resolve_input_folder(analysis_folder, recipe, in_folder=in_folder)
 
     from molass.DataObjects import SecSaxsData as SSD
 
@@ -184,7 +218,10 @@ def _rebuild_decomposition_from_recipe(analysis_folder, in_folder=None, progress
     pore_dist = recipe.get('pore_dist', None)
     ln_pore_sigma = recipe.get('ln_pore_sigma', None)
     baseline_params = recipe.get('baseline_params', {})
-    decomp_params = dict(recipe.get('decomp_params', {}))
+    hints = decomp_params
+    decomp_params = merge_decomp_params(recipe.get('decomp_params', {}), hints)
+    if hints and hints.get('num_components') is not None:
+        n_components = int(hints['num_components'])
     decomp_params['num_components'] = n_components
     if 'molass_version' not in recipe and 'proportions' in decomp_params:
         # Recipes written before molass_version/rg_order_weight were recorded (#299)
@@ -210,21 +247,29 @@ def _rebuild_decomposition_from_recipe(analysis_folder, in_folder=None, progress
             progress_cb(stages[i], i / len(stages))
 
     report(0)
-    ssd = SSD(in_folder, **ssd_kwargs)
-    # The trimming must see the anomaly_handling option the recipe was made with (it is recorded only when
-    # switched off); the caller's setting is restored afterwards, this may run inside a notebook (#310).
-    from molass.Global.Options import get_molass_options, set_molass_options
-    saved_handling = get_molass_options('anomaly_handling')
-    set_molass_options(anomaly_handling=recipe.get('anomaly_handling', saved_handling))
-    report(1)
-    try:
-        trimmed = ssd.trimmed_copy(**_trim_kwargs_from_recipe(recipe))
-    finally:
-        set_molass_options(anomaly_handling=saved_handling)
+    if trimmed is None:
+        ssd = SSD(in_folder, **ssd_kwargs)
+        # The trimming must see the anomaly_handling option the recipe was made with (it is recorded only when
+        # switched off); the caller's setting is restored afterwards, this may run inside a notebook (#310).
+        from molass.Global.Options import get_molass_options, set_molass_options
+        saved_handling = get_molass_options('anomaly_handling')
+        set_molass_options(anomaly_handling=recipe.get('anomaly_handling', saved_handling))
+        report(1)
+        try:
+            trimmed = ssd.trimmed_copy(**_trim_kwargs_from_recipe(recipe))
+        finally:
+            set_molass_options(anomaly_handling=saved_handling)
+    else:
+        ssd = None                  # the caller holds the trimmed data (decomposition_from_recipe)
     report(2)
     corrected = trimmed.corrected_copy(**baseline_params)
     report(3)
     decomp = corrected.quick_decomposition(**decomp_params)
+    if decomp.num_components != n_components:
+        raise ValueError(
+            f"the quick decomposition returned {decomp.num_components} components, the recipe asks for {n_components} "
+            f"(decomp_params={decomp_params}): it did not find as many as requested (see its warning); give proportions or "
+            "xr_peakpositions, or change num_components, instead of rebuilding with a different number of components")
     # Which components may front (molass-library#350). Recipes written before the policy was recorded have no
     # 'fronting' and are rebuilt with the bounds they ran with ('legacy': EGH tau >= 0, EDM b free).
     from molass.Rigorous.FrontingPolicy import resolve_fronting
@@ -250,6 +295,16 @@ def _rebuild_decomposition_from_recipe(analysis_folder, in_folder=None, progress
     if progress_cb is not None:
         progress_cb("Done", 1.0)
     return ssd, trimmed, decomp, recipe
+
+
+def decomposition_from_recipe(recipe, trimmed, hints=None):
+    """The initial decomposition of a recipe from already trimmed data, with other quick-decomposition hints (molass-library#406).
+
+    Runs the pipeline of the recipe from the trimmed data on: ``trimmed.corrected_copy(**baseline_params)``, then
+    ``quick_decomposition(**merge_decomp_params(recipe['decomp_params'], hints))``, the upgrade to the model and the ranks, i.e. what
+    ``rebuild_decomposition_from_recipe`` does after the trimming. ``trimmed`` is the trimmed, **uncorrected** data (``AnalysisInfo.trimmed``).
+    """
+    return _rebuild_decomposition_from_recipe(dict(recipe), None, decomp_params=hints, trimmed=trimmed)[2]
 
 
 def create_optimizer_from_recipe(work_folder, class_code, watch_manifest=False):

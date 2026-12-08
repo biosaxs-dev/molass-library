@@ -60,8 +60,16 @@ def _warn_if_background_thread(context):
         )
 
 
+SV_SATURATION_FV = 3.0       # SV = -200 / (1 + exp(-1.5 fv)) + 100 is within 2.2 of -100 for fv above this
+SCORE_ELEVATION = 3          # ``positive_elevate`` of FvSynthesizer.synthesize in BasicOptimizer
+
+
 class Score:
     """Result of a single rigorous objective evaluation.
+
+    ``sv`` saturates: ``SV = -200 / (1 + exp(-1.5 fv)) + 100`` is -100.00 (to two decimals) for every ``fv`` above about 7.5, so a start with
+    ``fv`` = 731 and one with ``fv`` = 8 print the same (``sv_saturated`` is ``True`` above fv = 3). ``valid`` is ``False`` (with a ``reason``)
+    when the objective function returned its bad-parameters value instead of a score. :meth:`explain` says which major score dominates ``fv``.
 
     Produced by :meth:`~molass.LowRank.Decomposition.Decomposition.score`
     and :meth:`~molass.Rigorous.RunInfo.RunInfo.score`.
@@ -101,7 +109,7 @@ class Score:
         ``None`` if not specified by the caller.
     """
 
-    def __init__(self, fv, sv, breakdown, optimizer, params=None, source=None, init_params=None):
+    def __init__(self, fv, sv, breakdown, optimizer, params=None, source=None, init_params=None, valid=True, reason=None):
         if params is None:
             params = init_params
         self.fv = fv
@@ -110,6 +118,50 @@ class Score:
         self.optimizer = optimizer
         self.params = params
         self.source = source
+        self.valid = valid
+        self.reason = reason
+
+    @property
+    def sv_saturated(self):
+        """``True`` when ``fv`` is above ``SV_SATURATION_FV`` (3): ``SV`` is then within about 2 of its floor -100 and no longer tells a poor
+        start from a hopeless one (fv = 5 and fv = 731 both print ``SV -100.00``); compare ``fv`` and use :meth:`explain`."""
+        return bool(self.fv is not None and self.fv > SV_SATURATION_FV)
+
+    def explain(self):
+        """Where the objective value comes from, as a dict (molass-library#407).
+
+        The objective is ``fv = 0.8 sqrt(sum_i w_i (s_i + 3)^2) + 0.2 std(s + 3) - 3 + penalties`` over the major scores ``s_i`` (negative
+        values are clamped to 0 after the shift; the weights are those of ``molass_legacy.Optimizer.FvSynthesizer``). Returns ``valid`` and
+        ``reason`` (``valid`` is ``False`` for the bad-parameters value of the legacy optimizer), ``fv``, ``sv``, ``sv_saturated``, ``terms`` (a
+        list of ``name``, ``value``, ``weight``, ``share``: the share of ``sum_i w_i (s_i + 3)^2`` each major score has), ``dominant`` (the
+        name of the largest term), ``penalties`` (``fv`` minus the synthesized major scores: the penalty terms and constraint penalties) and
+        ``text`` (a short sentence).
+        """
+        import numpy as np
+        from molass_legacy.Optimizer.FvSynthesizer import VALUE_WEIGHTS7, VALUE_WEIGHTS8, MEAN_WEIGHT, STDEV_WEIGHT
+        scores = (self.breakdown or {}).get('scores', {})
+        names, values = list(scores), np.array(list(scores.values()), dtype=float)
+        out = dict(valid=self.valid, reason=self.reason, fv=self.fv, sv=self.sv, sv_saturated=self.sv_saturated,
+                   terms=[], dominant=None, penalties=None)
+        if self.valid and len(values) in (7, 8):
+            weights = np.array(VALUE_WEIGHTS7 if len(values) == 7 else VALUE_WEIGHTS8)
+            shifted = np.maximum(values + SCORE_ELEVATION, 0)
+            parts = weights * shifted ** 2
+            total = float(parts.sum())
+            synthesized = MEAN_WEIGHT * np.sqrt(total) + STDEV_WEIGHT * np.std(shifted) - SCORE_ELEVATION
+            out['terms'] = [dict(name=n, value=float(v), weight=float(w), share=(float(p) / total if total > 0 else 0.0))
+                            for n, v, w, p in zip(names, values, weights, parts)]
+            out['dominant'] = names[int(np.argmax(parts))]
+            out['penalties'] = float(self.fv - synthesized)
+        if not self.valid:
+            out['text'] = f"invalid evaluation: {self.reason}"
+        else:
+            dominant = out['dominant']
+            share = max((t['share'] for t in out['terms']), default=0.0)
+            out['text'] = (f"fv = {self.fv:.4g}" + (f"; the largest term is {dominant} ({share:.0%} of the weighted squares)" if dominant else "")
+                           + (("; penalties add " + format(out['penalties'], '+.3g')) if out['penalties'] is not None and abs(out['penalties']) > 1e-9 else "")
+                           + (f"; SV is saturated (fv > {SV_SATURATION_FV:g}): compare fv, not SV" if self.sv_saturated else ""))
+        return out
 
     @property
     def init_params(self):
@@ -134,7 +186,7 @@ class Score:
         """
         return ScoreSnapshot(
             fv=self.fv, sv=self.sv, breakdown=self.breakdown,
-            params=self.params, source=self.source,
+            params=self.params, source=self.source, valid=self.valid, reason=self.reason,
         )
 
     # ------------------------------------------------------------------
@@ -220,6 +272,10 @@ class Score:
         """Print SV, breakdown table, and diagnosis to stdout."""
         source_suffix = f"  [source={self.source}]" if self.source else ""
         print(f"SV = {self.sv:.2f}  (fv = {self.fv:.4f}){source_suffix}")
+        if not self.valid:
+            print(f"INVALID: {self.reason}")
+        elif self.sv_saturated:
+            print(f"SV is saturated (fv > {SV_SATURATION_FV:g}); see Score.explain() for what dominates fv")
         print("\nScore breakdown:")
         for k, v in self.breakdown['scores'].items():
             print(f"  {k:35s}: {v:+.4f}")
@@ -246,6 +302,8 @@ class ScoreSnapshot:
     breakdown: dict
     params: object
     source: str | None = field(default=None)
+    valid: bool = True
+    reason: str | None = None
 
     def __repr__(self):
         src = f", source={self.source!r}" if self.source else ""
@@ -255,6 +313,30 @@ class ScoreSnapshot:
 # ---------------------------------------------------------------------------
 # Implementation
 # ---------------------------------------------------------------------------
+
+BAD_PARAMS_RETURN = 1e8       # the value the legacy objective functions return for parameters they cannot evaluate
+
+
+def unpack_objective_result(result):
+    """``(fv, score_array, valid, reason)`` from what ``objective_func(..., return_full=True)`` returned.
+
+    A parameter vector the objective function cannot evaluate (out of bounds, an invalid model) comes back as the bad-parameters value
+    ``BAD_PARAMS_RETURN`` = 1e8, a bare number or a pair with no scores; ``valid`` is then ``False`` and ``reason`` says so (molass-library#407),
+    instead of an ``SV`` of -100 that looks like any other poor start. A non-finite ``fv`` is invalid too.
+    """
+    import numpy as np
+    try:
+        fv = float(result[0])
+        score_array = np.asarray(result[1], dtype=float)
+    except (TypeError, IndexError, ValueError):
+        fv, score_array = float(np.ravel(result)[0]), np.zeros(0)
+    if fv >= BAD_PARAMS_RETURN:
+        return fv, score_array, False, (f"the objective function returned the bad-parameters value {BAD_PARAMS_RETURN:g}: the parameters are out of "
+                                         "bounds or describe a model it cannot evaluate (SV -100 here says nothing about how poor the fit is)")
+    if not np.isfinite(fv):
+        return fv, score_array, False, "the objective value is not finite (NaN or inf): the parameters produced an invalid evaluation"
+    return fv, score_array, True, None
+
 
 def make_score_impl(decomposition, trimmed_ssd=None,
                     analysis_folder=None, function_code=None,
@@ -429,8 +511,7 @@ def _make_initial_score_core(decomposition, trimmed_ssd, analysis_folder,
     _report("Evaluating objective function")
     # Evaluate objective once (outside suppression so exceptions are visible)
     result_full = optimizer.objective_func(init_params, return_full=True)
-    fv = float(result_full[0])
-    score_array = result_full[1]
+    fv, score_array, valid, reason = unpack_objective_result(result_full)
     names = optimizer.get_score_names()
     scores = {name: float(val) for name, val in zip(names, score_array)}
     breakdown = {'fv': fv, 'scores': scores}
@@ -442,6 +523,7 @@ def _make_initial_score_core(decomposition, trimmed_ssd, analysis_folder,
         fv=fv, sv=sv, breakdown=breakdown,
         optimizer=optimizer, params=init_params,
         source='rigorous' if stored_params is not None else 'decomp',
+        valid=valid, reason=reason,
     )
 
 

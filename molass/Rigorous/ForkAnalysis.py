@@ -18,7 +18,7 @@ MODELS = ('egh', 'sdm', 'edm', 'lkm', 'grm')
 UPGRADE_MODELS = ('sdm', 'edm', 'lkm', 'grm')
 
 # what the recipe of a folder says about that folder, not about the analysis a fork continues
-_OWN_KEYS = ('analysis_folder_name', 'note', 'seed_params', 'seeded_from', 'forked_from', 'niter')
+_OWN_KEYS = ('analysis_folder_name', 'note', 'seed_params', 'seeded_from', 'forked_from', 'niter', 'optimizer_seed', 'forked_changes')
 # tied to the parameter layout of the elution model: re-derived for another model
 _MODEL_KEYS = ('function_code', 'fronting', 'frozen_param_groups', 'pore_dist', 'ln_pore_sigma')
 
@@ -101,6 +101,31 @@ def _resolve_seed(seed, changed, source_model, target):
     return 'given', array
 
 
+def _resolve_hint_seed(seed):
+    """``(kind, array or None)`` for a fork with other quick-decomposition hints: the best parameters of the source belong to another start, so
+    the default is no seed (the estimate of the new decomposition)."""
+    if seed is None or (isinstance(seed, str) and seed.lower() in ('auto', 'none')):
+        return 'none', None
+    if isinstance(seed, str):
+        raise ValueError(f"with decomp_params the seed can be None or a vector made for the new decomposition, not {seed!r}: "
+                         "the best result of the source was found from another start")
+    return 'given', np.asarray(seed, dtype=float).ravel()
+
+
+def _hint_source(source_folder, hints, in_folder, progress_cb, info):
+    """What :func:`plan_fork` reads of a source when the quick decomposition is redone with ``hints``: the hinted decomposition, the trimmed data and
+    the recipe. No finished job of the source is needed (the data and the recipe are enough)."""
+    from types import SimpleNamespace
+    if info is not None:
+        from molass.Rigorous.RecipeRunner import decomposition_from_recipe
+        decomp, trimmed, recipe = decomposition_from_recipe(info.recipe, info.trimmed, hints), info.trimmed, info.recipe
+    else:
+        from molass.Rigorous.RecipeRunner import rebuild_decomposition_from_recipe
+        _ssd, trimmed, decomp, recipe = rebuild_decomposition_from_recipe(source_folder, in_folder=in_folder, progress_cb=progress_cb,
+                                                                          decomp_params=hints)
+    return SimpleNamespace(analysis_folder=source_folder, result=None, jobid=None, decomp=decomp, trimmed=trimmed, recipe=recipe)
+
+
 def fork_source(analysis_folder, decomp, trimmed, recipe, rgcurve=None, jobid='best'):
     """A fork source from what a caller already holds, without rebuilding the decomposition (#396).
 
@@ -145,7 +170,7 @@ def fork_source(analysis_folder, decomp, trimmed, recipe, rgcurve=None, jobid='b
 
 def plan_fork(source_folder, new_folder, model=None, seed='auto', jobid='best', match_curves=False,
               method=None, niter=None, note=None, in_folder=None, upgrade_kwargs=None, optimize_kwargs=None,
-              info=None, progress_cb=None):
+              info=None, progress_cb=None, seed_value=None, decomp_params=None):
     """Prepare the fork (see :func:`fork_analysis`) without starting anything."""
     source_folder = os.path.abspath(source_folder)
     new_folder = os.path.abspath(new_folder)
@@ -165,13 +190,20 @@ def plan_fork(source_folder, new_folder, model=None, seed='auto', jobid='best', 
                          f"{target.upper()} (it is the model of the quick decomposition)")
     if match_curves and not changed:
         raise ValueError("match_curves=True matches the curves of another model: it needs model=...")
-    kind, given = _resolve_seed(seed, changed, source_model, target)
+    if decomp_params is not None:
+        if changed or match_curves:
+            raise ValueError("decomp_params (other quick-decomposition hints) cannot be combined with a model change: fork twice")
+        kind, given = _resolve_hint_seed(seed)
+    else:
+        kind, given = _resolve_seed(seed, changed, source_model, target)
 
     from molass.Rigorous.CurrentStateUtils import NoCompletedJobError
-    if info is None:
+    if decomp_params is not None:
+        info = _hint_source(source_folder, decomp_params, in_folder, progress_cb, info)
+    elif info is None:
         from molass.Rigorous.AnalysisFolder import load_analysis
         info = load_analysis(source_folder, jobid=jobid, in_folder=in_folder, progress_cb=progress_cb)
-    if info.result is None:
+    if info.result is None and decomp_params is None:
         raise NoCompletedJobError(f"{source_folder} has no completed job to fork from yet")
 
     upgrade_kwargs = dict(upgrade_kwargs or {})
@@ -203,6 +235,16 @@ def plan_fork(source_folder, new_folder, model=None, seed='auto', jobid='best', 
         model_params = upgrade_kwargs.get('model_params') or {}
         if 'ln_pore_sigma' in model_params:
             recipe['ln_pore_sigma'] = model_params['ln_pore_sigma']
+    if decomp_params is not None:
+        from molass.Rigorous.RecipeRunner import merge_decomp_params
+        old_hints = info.recipe.get('decomp_params', {}) or {}
+        recipe['decomp_params'] = merge_decomp_params(old_hints, {k: v for k, v in decomp_params.items() if k != 'num_components'})
+        if decomp_params.get('num_components') is not None:
+            recipe['num_components'] = int(decomp_params['num_components'])
+        # what differs from the source, so that the folder says it (#405)
+        recipe['forked_changes'] = {'decomp_params': {
+            key: {'from': old_hints.get(key), 'to': recipe['decomp_params'].get(key)}
+            for key in sorted(set(old_hints) | set(recipe['decomp_params'])) if old_hints.get(key) != recipe['decomp_params'].get(key)}}
     recipe['model'] = target
     recipe['forked_from'] = source_folder
     method_name = (method or recipe.get('method') or 'bh')
@@ -225,6 +267,8 @@ def plan_fork(source_folder, new_folder, model=None, seed='auto', jobid='best', 
         note=note if note is not None else
         f"forked from {name}" + (f": {source_model.upper()} -> {target.upper()}" if changed else ""),
     )
+    if seed_value is not None:
+        kwargs['seed'] = seed_value                  # the random seed of the optimizer (#408), not the starting vector
     kwargs.update(optimize_kwargs or {})
     return ForkPlan(source_folder=source_folder, new_folder=new_folder, source_model=source_model, model=target,
                     seed=kind, seed_params=None if seed_params is None else np.asarray(seed_params, dtype=float),
@@ -233,7 +277,7 @@ def plan_fork(source_folder, new_folder, model=None, seed='auto', jobid='best', 
 
 def fork_analysis(source_folder, new_folder, model=None, seed='auto', jobid='best', match_curves=False,
                   method=None, niter=None, note=None, in_folder=None, dry_run=False, upgrade_kwargs=None,
-                  info=None, progress_cb=None, **optimize_kwargs):
+                  info=None, progress_cb=None, seed_value=None, decomp_params=None, **optimize_kwargs):
     """Continue an analysis in a new folder, under another model or from its best result (molass-library#396).
 
     Opens ``source_folder`` (:func:`molass.load_analysis`), copies its recipe into a new analysis with the
@@ -280,8 +324,19 @@ def fork_analysis(source_folder, new_folder, model=None, seed='auto', jobid='bes
     progress_cb : callable, optional
         ``progress_cb(stage, fraction)`` while the source is loaded (without ``info``, this takes minutes on
         large data; :func:`molass.analysis_status` reads the folder in seconds if its files are enough, #401).
+    decomp_params : dict or None, optional
+        Start a **sibling** analysis with other quick-decomposition hints (``proportions``, ``xr_peakpositions``, ``num_components``, ...;
+        molass-library#405): the recipe is copied, these hints replace those of its ``decomp_params`` (``None`` removes one; ``proportions``
+        and ``xr_peakpositions`` exclude each other), the quick decomposition is redone from the data of the source, and job 000 starts from its
+        estimate (``seed=None``; a vector made for the new decomposition may be given as ``seed``). **No finished job of the source is
+        needed.** ``recipe.json`` records ``forked_from`` and ``forked_changes`` (``decomp_params`` -> ``{key: {from, to}}``). Not combined
+        with ``model=`` or ``match_curves``. ``dry_run=True`` returns the plan; ``plan.score()`` is the objective value of the start
+        (``fv``, ``sv``), so that a bad hint is seen before the run.
+    seed_value : int or None, optional
+        The random seed of the optimizer (``optimize_rigorously(seed=...)``, #408; default: 1234). Not the
+        starting vector: that is ``seed``.
     **optimize_kwargs
-        Passed to ``optimize_rigorously`` (``async_``, ``monitor``, ``constraints``, ...), overriding what
+        Passed to ``optimize_rigorously`` (``async_``, ``monitor``, ``threads``, ``constraints``, ...), overriding what
         the fork sets.
 
     Returns
@@ -306,7 +361,7 @@ def fork_analysis(source_folder, new_folder, model=None, seed='auto', jobid='bes
     """
     plan = plan_fork(source_folder, new_folder, model=model, seed=seed, jobid=jobid, match_curves=match_curves,
                      method=method, niter=niter, note=note, in_folder=in_folder, upgrade_kwargs=upgrade_kwargs,
-                     optimize_kwargs=optimize_kwargs, info=info, progress_cb=progress_cb)
+                     optimize_kwargs=optimize_kwargs, info=info, progress_cb=progress_cb, seed_value=seed_value, decomp_params=decomp_params)
     if dry_run:
         return plan
     return plan.launch()

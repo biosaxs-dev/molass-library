@@ -14,11 +14,22 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 ## Unreleased
 
 ### Changed (behavior)
+- **`ssd.quick_decomposition()` warns on trimmed data whose baseline is not corrected** (#406): the recipes and the tutorials correct first and the results differ (`ssd.is_corrected`; `AnalysisInfo.trimmed` is such data on purpose).
+- **The optimizer subprocess of `optimize_rigorously` gets a settings and log folder of its own** (`MOLASS_SETTINGS_NAME`, named after the analysis folder, unless you set the variable), so parallel runs never share it (#410); `RUN_MANIFEST.json` records it (`settings_name`).
+- **In a Jupyter kernel the progress bars are text bars** in the cell's stdout stream (at most one update a second), not `tqdm.notebook` widgets, whose saved form is a frozen `0%` frame (#256); `MOLASS_PROGRESS_STYLE=widget` brings them back.
+- **`rebuild_decomposition_from_recipe` says when the quick decomposition returns another number of components** than the recipe asks for, instead of a later error about `fronting` (#406).
 - **`rank2_report()` states what the propagated error is** (#440). Each rank-2 entry has `uncertainty` (`statistical_only`, `rel_guinier`, `cond_c_c2`, `outside_fraction`, `finite`), the `repr` has one line about it, and the new finding `uncertainty_not_informative` appears when the median `Pe / |P|` in the Guinier region is 1 or more, or `Pe` is not finite. `Pe` itself is unchanged.
 - **`get_xr_matrices()` and `get_uv_matrices()` return namedtuples** `XrMatrices` / `UvMatrices` `(M, C, P, Pe)` (#444). They are tuples: unpacking and indexing work as before.
 - **`load_analysis()` prints a first line and one line per stage** when it rebuilds the decomposition without a `progress_cb` (#446), also when the output is not a terminal; `molass.set_progress(False)` silences them.
 
 ### Added
+- **`optimize_rigorously(seed=1234, threads=None)`** (#408, #410): the random seed of the optimizer (passed to the subprocess, recorded as `optimizer_seed` in `recipe.json` and `seed` in `RUN_MANIFEST.json`; same recipe, data and seed give the same trajectory; `fork_analysis(seed_value=...)`), and a limit for the threads of the numerical libraries of the subprocess.
+- **`molass.stop_analysis(folder, after_job=None, force=False)`** (#409): a stop request from any process (the file `optimized/STOP`), honored between jobs by the `num_jobs` loop; `force=True` also terminates the optimizer subprocess; `analysis_status(folder).stop_request` and its summary show it.
+- **`RunInfo.live_status()['error']`** and the manifest's `error` (#205): a subprocess that died before its first callback is reported (the last line of the traceback, the file to read) with phase `'failed'` instead of looking idle.
+- **`Score.explain()`, `Score.sv_saturated`, `Score.valid` / `reason`** (#407): which major score dominates `fv`, a warning that `SV` saturates at -100 (fv above 3), and a flag for the bad-parameters value of the optimizer.
+- **`Decomposition.get_pr()`** (#200): P(r) of the components through the DENSS transform (`PrCurve`: `r, P, Perr, dmax`, `rg`, `I0`, `mwVp`, `mwVc`); the Dmax estimate takes about 40 s per profile, `dmax=` skips it.
+- **`Decomposition.get_r_matrix()`** (#447): `P_true = P_svd R` with its polar factors, singular values, `|det R|`, angles, non-negativity window and the dual picture for the elution curves, conventions explicit; reproduces the SAMPLE1 numbers of Supplementary Text S1.
+- **`AnalysisInfo.quick_decomposition(**hints)`**, `rebuild_decomposition_from_recipe(recipe_dict, in_folder=..., decomp_params=...)` and `molass.fork_analysis(src, new, decomp_params=...)` (#405, #406): the recipe pipeline with other quick-decomposition hints, no folder, no finished job of the source; `recipe.json` records `forked_changes`.
 - `InterparticleCase.to_ssd()` (#449): the cases of `molass.Testing.interparticle_cases` (several components, the baseline / drift / aggregate / overlap controls) run through `trimmed_copy().corrected_copy().quick_decomposition(n)`; same arguments as `InterparticleFrames.to_ssd`, UV matrix from the true curves (a nucleic-acid share of 0.1 per component makes the spectra differ).
 - `get_xr_matrices().P` / `.C` by name, `Decomposition.get_xr_matrices` docstring names `xr.jv` (frame numbers) next to `xr.qv` (#444, #445).
 

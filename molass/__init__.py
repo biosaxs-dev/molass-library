@@ -311,6 +311,21 @@ def fork_analysis(source_folder, new_folder, model=None, seed='auto', **kwargs):
     from molass.Rigorous.ForkAnalysis import fork_analysis as _fork_analysis
     return _fork_analysis(source_folder, new_folder, model=model, seed=seed, **kwargs)
 
+def stop_analysis(analysis_folder, after_job=None, force=False, launcher=False):
+    """Ask a running analysis to stop from any process (a stop file in the analysis folder, molass-library#409).
+
+    Lazy wrapper of :func:`molass.Rigorous.StopRequest.stop_analysis`; see there for the details. The ``num_jobs`` loop of
+    ``optimize_rigorously`` honors the request between jobs (``after_job=n``: jobs up to ``jobs/00n`` are run, then no more);
+    ``force=True`` also terminates the optimizer subprocess named in ``RUN_MANIFEST.json``. ``molass.analysis_status(folder)`` shows a pending request.
+
+    Examples
+    --------
+    >>> import molass
+    >>> molass.stop_analysis("analysis-001", after_job=2)
+    """
+    from molass.Rigorous.StopRequest import stop_analysis as _stop_analysis
+    return _stop_analysis(analysis_folder, after_job=after_job, force=force, launcher=launcher)
+
 from molass.LowRank.AlignDecompositions import align_decompositions  # noqa: E402
 from molass.Dev.ReloadAll import reload_all  # noqa: E402
 from molass.PackageUtils.EnvironmentReport import environment_report  # noqa: E402

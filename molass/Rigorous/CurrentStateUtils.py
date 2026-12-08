@@ -76,6 +76,11 @@ def fv_to_sv(fv):
     Can also be applied to individual score values (not just the total fv)
     to identify which objectives are bottlenecks.
 
+    **SV saturates.** The curve flattens at -100: fv = 3 gives SV = -97.8, fv = 5 gives -99.89, and
+    every fv above about 7.5 (731 for a start with proportions ``[1, 1, 1, 1]`` on SAMPLE5) prints ``SV -100.00``.
+    SV is informative for fv up to about 3; beyond it compare fv itself, and ask ``Score.explain()``
+    which term dominates and whether the evaluation was valid (molass-library#407).
+
     Parameters
     ----------
     fv : float or array-like
