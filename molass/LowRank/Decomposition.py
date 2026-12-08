@@ -7,8 +7,14 @@
 """
 from importlib import reload
 from contextlib import contextmanager
+from collections import namedtuple
 import numpy as np
 from molass.Global.DidYouMean import DidYouMeanMixin
+
+# Named results of Decomposition.get_xr_matrices() / get_uv_matrices() (molass-library#444). Tuples, so ``M, C, P, Pe = ...`` and ``[2]`` keep working.
+# Note the order: C comes before P (the stored order since the first release), the reverse of M ~ P C.
+XrMatrices = namedtuple('XrMatrices', ['M', 'C', 'P', 'Pe'])
+UvMatrices = namedtuple('UvMatrices', ['M', 'C', 'P', 'Pe'])
 
 class Decomposition(DidYouMeanMixin):
     """
@@ -187,7 +193,7 @@ class Decomposition(DidYouMeanMixin):
 
         For per-component scattering profiles or Rg-capable objects, use:
 
-        - :meth:`get_xr_matrices` — returns ``(M, C, P, Pe)`` numpy arrays.
+        - :meth:`get_xr_matrices` — returns the ``XrMatrices`` namedtuple ``(M, C, P, Pe)`` of numpy arrays (access by name: ``.P``, ``.C``).
         - :meth:`get_xr_components` — returns ``XrComponent`` objects with
           ``get_guinier_object()`` and ``get_jcurve_array()``.
         """
@@ -1528,32 +1534,39 @@ class Decomposition(DidYouMeanMixin):
 
         Returns
         -------
-        M : np.ndarray, shape (n_q, n_frames)
-            Measured scattering intensity matrix.
-            Rows are q-points; columns are elution frames.
-        C : np.ndarray, shape (n_components, n_frames)
-            Elution curves (concentration profiles) for each component.
-            Each row is one component's elution curve over frames.
-        P : np.ndarray, shape (n_q, n_components)
-            Scattering profiles (form factors) for each component.
-            Each **column** is one component's P(q) in absolute or
-            relative intensity units (matching the scale of M).
-        Pe : np.ndarray, shape (n_q, n_components)
-            Estimated error (standard deviation) on P,
-            propagated from the measurement error matrix.
+        XrMatrices : namedtuple ``(M, C, P, Pe)``
+            A tuple, so ``M, C, P, Pe = decomp.get_xr_matrices()`` and indexing work, and the fields can be read by name
+            (``decomp.get_xr_matrices().P``). **The order is C before P**, the reverse of the ``M ~ P C`` convention: prefer the names.
+
+            M : np.ndarray, shape (n_q, n_frames)
+                Measured scattering intensity matrix.
+                Rows are q-points; columns are elution frames.
+            C : np.ndarray, shape (n_components, n_frames)
+                Elution curves (concentration profiles) for each component.
+                Each row is one component's elution curve over frames.
+            P : np.ndarray, shape (n_q, n_components)
+                Scattering profiles (form factors) for each component.
+                Each **column** is one component's P(q) in absolute or
+                relative intensity units (matching the scale of M).
+            Pe : np.ndarray, shape (n_q, n_components)
+                Estimated error (standard deviation) on P,
+                propagated from the measurement error matrix.
 
         Notes
         -----
         The q-values corresponding to the n_q rows are stored in
-        ``decomp.xr.qv`` (shape ``(n_q,)``, units Å⁻¹).
+        ``decomp.xr.qv`` (shape ``(n_q,)``, units Å⁻¹); the frame numbers of the
+        n_frames columns are stored in ``decomp.xr.jv`` (shape ``(n_frames,)``).
 
         Example
         -------
         ::
 
-            M, C, P, Pe = decomp.get_xr_matrices()
-            # P[:, 0]  →  scattering profile of component 1
-            # C[0, :]  →  elution curve of component 1
+            res = decomp.get_xr_matrices()
+            res.P[:, 0]   # scattering profile of component 1
+            res.C[0, :]   # elution curve of component 1
+            M, C, P, Pe = res   # unpacking works as before (note: C before P)
+            q, frames = decomp.xr.qv, decomp.xr.jv
         """
         if ranks is not None:
             key = (tuple(int(r) for r in ranks), self.rank2_method, repr(sorted(self.rank2_options.items())))
@@ -1561,7 +1574,7 @@ class Decomposition(DidYouMeanMixin):
             if key not in cache:
                 with self.using_ranks(ranks):
                     cache[key] = self.get_xr_matrices(debug=debug)
-            return tuple(None if a is None else np.array(a) for a in cache[key])
+            return XrMatrices(*(None if a is None else np.array(a) for a in cache[key]))
         if debug:
             from importlib import reload
             import molass.LowRank.LowRankInfo
@@ -1631,7 +1644,7 @@ class Decomposition(DidYouMeanMixin):
             self.guinier_objects = [RgEstimator(np.array([xr.qv, P_[:, i], Pe[:, i]]).T)
                                     for i in range(self.num_components)]
 
-        return M_, C_, P_, Pe
+        return XrMatrices(M_, C_, P_, Pe)
 
     def get_xr_components(self, debug=False):
         """
@@ -1808,8 +1821,8 @@ class Decomposition(DidYouMeanMixin):
 
         Returns
         -------
-        tuple of (np.ndarray, np.ndarray, np.ndarray, np.ndarray)
-            The matrices for the UV data.
+        UvMatrices : namedtuple ``(M, C, P, Pe)``
+            The matrices for the UV data, as ``XrMatrices`` for the X-ray data (C before P; unpacking and indexing work).
         """
         if debug:
             from importlib import reload
@@ -1819,7 +1832,7 @@ class Decomposition(DidYouMeanMixin):
 
         uv = self.uv
         # the whitened SVD is validated for the X-ray data only (molass-library#418)
-        return compute_lowrank_matrices(uv.M, self.uv_ccurves, uv.E, self.uv_ranks, whiten=False, debug=debug)
+        return UvMatrices(*compute_lowrank_matrices(uv.M, self.uv_ccurves, uv.E, self.uv_ranks, whiten=False, debug=debug))
 
     def get_uv_components(self, debug=False):
         """
