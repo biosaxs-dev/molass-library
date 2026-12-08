@@ -3,8 +3,8 @@
 
     ``decomposition.rank2_report()`` (molass-library#420): one call for what the rank-2 (interparticle) correction did, per rank-2 component: the method and
     its options, the bound (K, sigma, cut-off), how much of the data the bound lets through (mean weight, violation fraction), what the curve refinement
-    did, the Rg of the corrected and of the uncorrected profile under more than one convention, and the warnings (which are lost when ``warn=False`` or
-    when the result is cached).
+    did, the Rg of the corrected and of the uncorrected profile under more than one convention, what can be said about the propagated error (it is the statistical error only,
+    given the curve and K; molass-library#440), and the warnings (which are lost when ``warn=False`` or when the result is cached).
 """
 import numpy as np
 
@@ -39,6 +39,10 @@ class Rank2Report(dict):
             for name, conv in (("corrected", r['rg_corrected']), ("uncorrected (rank 1)", r['rg_uncorrected'])):
                 lines.append(f"  Rg {name}: " + "; ".join(f"{n} {v['Rg']:.2f} A" + (f" (score {v['score']:.2f}{', low' if v.get('low_score') else ''})" if v.get('score') is not None else "")
                                                          for n, v in conv.items()) + f"; spread {conv.spread:.2f} A")
+            unc = r.get('uncertainty')
+            if unc is not None:
+                lines.append(f"  uncertainty (Pe of get_xr_matrices): statistical only, given the curve and K; Pe/|P| in the Guinier region {unc['rel_guinier']:.3g}, "
+                             f"cond([c, c^2]) {unc['cond_c_c2']:.3g}, share of the profile outside the span of the data {unc['outside_fraction']:.1%}")
             imp = r['impact']
             ext = r.get('extensibility')
             lines.append("  lower-q Guinier plot (ln I below q Rg 0.7 against the line from q Rg 0.7-1.2): " + (
@@ -66,6 +70,7 @@ REGIONS = (("Guinier", 0.0, 1.3), ("mid", 1.3, HIGH_FROM), ("high", HIGH_FROM, n
 BEND_MIN = 0.005         # ln units (0.5 percentage points): the same size as F2_MIN of the rank recommendation; below it the lower-q plot counts as straight
 UPTURN_MIN = 0.01        # the low-q region lies this far (ln units) above the line at rank 1: an upturn
 DEGENERATE_COND = 5.0    # condition number of the unit-norm elution curves from which the components cannot be separated
+UNCERTAINTY_NOT_INFORMATIVE = 1.0   # Pe / |P| (median in the Guinier region) from which the propagated error is as large as the profile itself (molass-library#440)
 
 
 def lower_q_extensibility(qv, P_corrected, P_uncorrected):
@@ -136,6 +141,51 @@ def extensibility_findings(ext, cond=None):
             check="Treat the overlapping components as one, or compare with a decomposition with fewer components.",
             values=dict(condition_number=float(cond), threshold=DEGENERATE_COND)))
     return out
+
+
+def uncertainty_summary(qv, P, Pe, rg, c, M_denoised, n_directions):
+    """What can be said about the propagated error ``Pe`` of a corrected profile ``P`` (molass-library#440).
+
+    ``Pe`` of ``get_xr_matrices()`` is the **statistical** error only: the stated error ``E`` propagated linearly (:func:`molass.LowRank.ErrorPropagate.compute_propagated_error`),
+    **given** the elution curve and the strength ``K``. It is not an uncertainty of the nonlinear correction, and the concentration curve and ``K`` are first-order errors that it
+    does not contain (molass-researcher experiment 66: with a refined curve the profile is still biased by about 1 % at low q, which is of the size of ``Pe`` or larger). In
+    simulations with the stated noise the scatter of the corrected profile over noise draws was 1.4 times ``Pe`` at low q and 0.25-0.45 times ``Pe`` at mid and high q.
+
+    Returns a dict: ``statistical_only`` (always True), ``rel_guinier`` (median ``Pe / |P|`` where ``q Rg < 1.3``, ``nan`` if there is none or ``Pe`` is missing), ``cond_c_c2`` (condition
+    number of the unit-norm ``[c, c^2]``: the noise of the c^2 term is amplified by it), ``outside_fraction`` (the share of the norm of ``P`` outside the span of the leading
+    ``n_directions`` singular vectors of the denoised matrix: how far the correction moved the profile out of what the data span) and ``finite`` (all of ``Pe`` finite).
+    """
+    qv, P = np.asarray(qv, float), np.asarray(P, float)
+    c = np.asarray(c, float)
+    unit = np.array([c / np.linalg.norm(c), c ** 2 / np.linalg.norm(c ** 2)])
+    cond = float(np.linalg.cond(unit)) if np.all(np.isfinite(unit)) else float("nan")
+    U = np.linalg.svd(np.asarray(M_denoised, float), full_matrices=False)[0][:, :max(1, int(n_directions))]
+    outside = float(np.linalg.norm(P - U @ (U.T @ P)) / np.linalg.norm(P))
+    rel, finite = float("nan"), None
+    if Pe is not None:
+        Pe = np.asarray(Pe, float)
+        finite = bool(np.all(np.isfinite(Pe)))
+        window = (qv * rg < 1.3) & np.isfinite(Pe) & np.isfinite(P) & (P != 0) if rg and np.isfinite(rg) else np.zeros(len(qv), bool)
+        if window.any():
+            rel = float(np.median(Pe[window] / np.abs(P[window])))
+    return dict(statistical_only=True, rel_guinier=rel, cond_c_c2=cond, outside_fraction=outside, finite=finite)
+
+
+def uncertainty_findings(summary):
+    """The :class:`~molass.LowRank.Findings.Finding` of an uncertainty that carries no information (``uncertainty_summary``): not finite, or as large as the profile in the Guinier region."""
+    from molass.LowRank.Findings import Finding
+    rel, finite = summary["rel_guinier"], summary["finite"]
+    if finite is False or (np.isfinite(rel) and rel >= UNCERTAINTY_NOT_INFORMATIVE):
+        return [Finding(
+            code="uncertainty_not_informative",
+            text=("the propagated error of the corrected profile is not finite" if finite is False else
+                  f"the propagated error is as large as the corrected profile in the Guinier region (median Pe/|P| = {rel:.3g} >= {UNCERTAINTY_NOT_INFORMATIVE:g})"),
+            plain="The error bars of this corrected profile are as large as the profile itself (or not defined) in the part that sets the Rg: the Rg and any significance "
+                  "test that uses these errors say nothing here.",
+            region="the Guinier region and the Rg",
+            check="Compare with Ranks = 1; look at the conditioning of the curves (components_degenerate) and the noise level; do not read significance from these errors.",
+            values=dict(rel_guinier=float(rel), finite=finite, threshold=UNCERTAINTY_NOT_INFORMATIVE, cond_c_c2=summary["cond_c_c2"]))]
+    return []
 
 
 def profile_shape_change(qv, A_corrected, A_uncorrected, rg):
@@ -243,5 +293,7 @@ def build_rank2_report(decomp):
                       for name, v in entry['rg_corrected'].items() if name in entry['rg_uncorrected']]
         rg_region = next((v['Rg'] for v in entry['rg_corrected'].values() if np.isfinite(v['Rg'])), None)
         entry['impact'] = dict(rg=rg_changes, shape=None if rg_region is None else profile_shape_change(xr.qv, P[:, k], P1[:, k], rg_region))
+        entry['uncertainty'] = uncertainty_summary(xr.qv, P[:, k], Pe[:, k] if Pe is not None else None, rg_region, curves[k], _M, sum(ranks))
+        entry['findings'] = entry['findings'] + uncertainty_findings(entry['uncertainty'])
         report[k] = entry
     return report

@@ -27,6 +27,13 @@ def compute_propagated_error(M, P, E):
 
     Notes
     -----
+    **What it is.** The statistical error only: ``E`` propagated linearly, as if ``P = M W`` with ``W = pinv(M) P`` fixed. For the plain fit ``P = M pinv(C)`` of a given curve matrix
+    ``C`` this is exact (``W = pinv(C)``, tested). For a rank-2 corrected profile the curve (refined from the data), the strength ``K`` and the weights are themselves estimated
+    from the data and the correction is nonlinear in ``M``; none of that is in ``Pe``, so it is a lower bound of the total error, and it does not contain the bias of the
+    correction (the concentration curve and ``K`` are first-order errors). Measured against the scatter over noise draws (hard-sphere truths K = 0.255 and 0.51, stated noise,
+    library pipeline): rank 1 scatter/Pe 1.0-1.6; rank 2 1.4 at low q (Pe too small by 30 %) and 0.25-0.45 at mid and high q (Pe too large by 2-4 times);
+    ``rank2_report()`` states this and flags a ``Pe`` that is as large as the profile (``uncertainty_not_informative``).
+
     This is the linear propagation of ``E`` through the pseudoinverse of ``M``; it is **not** a validated uncertainty of a nonlinear correction (the rank-2
     correction moves ``P`` away from the column space of ``M``). The pseudoinverse drops the singular directions below the numerical-rank tolerance
     ``max(M.shape) * eps`` of the largest one (molass-library#440): ``M`` is a denoised (low-rank) matrix, and a direction of relative size 1e-14 left in it

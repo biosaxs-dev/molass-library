@@ -11,6 +11,19 @@ differ; read this first), **Added**, **Fixed**, **Requires**. Issue numbers are 
 Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis")`, or
 `molass.requires("1.4.0")` (raises `ImportError` when older). Versions before 1.2.2: see the GitHub Releases.
 
+## Unreleased
+
+### Changed (behavior)
+- **`rank2_report()` states what the propagated error is** (#440). Each rank-2 entry has `uncertainty` (`statistical_only`, `rel_guinier`, `cond_c_c2`, `outside_fraction`, `finite`), the `repr` has one line about it, and the new finding `uncertainty_not_informative` appears when the median `Pe / |P|` in the Guinier region is 1 or more, or `Pe` is not finite. `Pe` itself is unchanged.
+- **`get_xr_matrices()` and `get_uv_matrices()` return namedtuples** `XrMatrices` / `UvMatrices` `(M, C, P, Pe)` (#444). They are tuples: unpacking and indexing work as before.
+- **`load_analysis()` prints a first line and one line per stage** when it rebuilds the decomposition without a `progress_cb` (#446), also when the output is not a terminal; `molass.set_progress(False)` silences them.
+
+### Added
+- `get_xr_matrices().P` / `.C` by name, `Decomposition.get_xr_matrices` docstring names `xr.jv` (frame numbers) next to `xr.qv` (#444, #445).
+
+### Fixed
+- Documented, tested and measured what `compute_propagated_error` is (#440): exact for the plain fit of a given curve matrix; for a rank-2 corrected profile the statistical error only, a lower bound that was 1.4 times too small at low q and 2-4 times too large at mid and high q against the scatter over noise draws (hard-sphere truths, stated noise).
+
 ## 1.4.0 (2026-12-03)
 
 Headline: a per-component rank recommendation (`recommend_ranks`), a check of what the rank-2 correction does to the lower-q Guinier plot, and rank profiles that do not change the decomposition.
