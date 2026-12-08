@@ -158,23 +158,33 @@ class InterparticleFrames:
         :class:`molass.Testing.Simulator.Species`; the UV frame of the XR frame ``f`` is ``slope * f + intercept`` (default: the
         nominal mapping of SAMPLE1, ``1.4493`` and ``3.464``). The true mapping is stored in ``ssd.simulation_truth.mapping``.
         """
-        from molass.DataObjects import SecSaxsData as SSD
-        from molass.Testing import Simulator as sim
-        wv = sim.WV if wv is None else np.asarray(wv, dtype=float)
-        slope = sim.SLOPE if slope is None else slope
-        intercept = sim.INTERCEPT if intercept is None else intercept
-        if uv_frames is None:
-            uv_frames = np.arange(int(np.floor(intercept)), int(np.ceil(slope * self.jv[-1] + intercept)) + 2)
-        uv_frames = np.asarray(uv_frames)
-        f_xr = (uv_frames - intercept) / slope
-        c_uv = np.interp(f_xr, self.jv, self.c, left=0.0, right=0.0)
-        spectrum = sim.Species(amp=1.0, center=0.0, sigma=1.0, mass=1.0, rg=30.0).spectrum(wv)
-        rng = np.random.default_rng(self.seed + 1)
-        sigma_uv = sim.SIGMA_UV if uv_noise is None else uv_noise
-        A_uv = sim.UV_SCALE * spectrum[:, None] * c_uv[None, :] + self.noise_scale * sigma_uv * rng.standard_normal((len(wv), len(uv_frames)))
-        ssd = SSD.from_arrays(self.M, self.qv, self.E, xr_jv=self.jv, uv_M=A_uv, uv_wv=wv, uv_jv=uv_frames, trimmed=trimmed)
-        ssd.simulation_truth = SimpleNamespace(frames=self, mapping=(slope, intercept))
-        return ssd
+        return _simulated_ssd(self, self.c[None, :], [0.0], SimpleNamespace(frames=self), wv, uv_frames, slope, intercept, uv_noise, trimmed)
+
+
+def _simulated_ssd(sim_data, curves, nucleic_acid, truth, wv, uv_frames, slope, intercept, uv_noise, trimmed):
+    """The ``SecSaxsData`` of simulated frames (``sim_data`` has ``M, E, qv, jv, seed, noise_scale``) with the UV matrix
+    ``UV_SCALE * sum_k spectrum_k(wavelength) * curves_k(f)``; ``nucleic_acid[k]`` is the nucleic-acid contribution of the spectrum of component k."""
+    from molass.DataObjects import SecSaxsData as SSD
+    from molass.Testing import Simulator as sim
+    wv = sim.WV if wv is None else np.asarray(wv, dtype=float)
+    slope = sim.SLOPE if slope is None else slope
+    intercept = sim.INTERCEPT if intercept is None else intercept
+    jv = sim_data.jv
+    if uv_frames is None:
+        uv_frames = np.arange(int(np.floor(intercept)), int(np.ceil(slope * jv[-1] + intercept)) + 2)
+    uv_frames = np.asarray(uv_frames)
+    f_xr = (uv_frames - intercept) / slope
+    rng = np.random.default_rng(sim_data.seed + 1)
+    sigma_uv = sim.SIGMA_UV if uv_noise is None else uv_noise
+    A_uv = np.zeros((len(wv), len(uv_frames)))
+    for curve, na in zip(curves, nucleic_acid):
+        spectrum = sim.Species(amp=1.0, center=0.0, sigma=1.0, mass=1.0, rg=30.0, na=na).spectrum(wv)
+        A_uv += sim.UV_SCALE * spectrum[:, None] * np.interp(f_xr, jv, curve, left=0.0, right=0.0)[None, :]
+    A_uv += sim_data.noise_scale * sigma_uv * rng.standard_normal(A_uv.shape)
+    ssd = SSD.from_arrays(sim_data.M, sim_data.qv, sim_data.E, xr_jv=jv, uv_M=A_uv, uv_wv=wv, uv_jv=uv_frames, trimmed=trimmed)
+    truth.mapping = (slope, intercept)
+    ssd.simulation_truth = truth
+    return ssd
 
 
 def interparticle_frames(A, B, c, qv, error, noise_scale=1.0, seed=0, jv=None, K=None, R_eff=None):

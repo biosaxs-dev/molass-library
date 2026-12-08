@@ -193,3 +193,19 @@ def test_soft_bounded_through_the_decomposition_corrects_the_low_q_bend():
     assert info['c_refined'] is not None and info['c_refined'].max() == pytest.approx(1.0)
     assert 0.2 < info['K'] < 0.9 and 0 <= info['weight_mid'] <= 1
     assert "cutoff_q=" in repr(info) and "<array" in repr(info)
+
+@pytest.mark.fast
+def test_the_envelope_k_is_a_continuous_precision_weighted_window_mean():
+    """molass-library#450: K is not quantised; it is the precision-weighted mean of B/A over the lowest significant five rows."""
+    from molass.LowRank.SoftBoundedLrf import estimate_envelope_K, K_ROWS
+    q = np.linspace(0.0143, 0.2, 100)
+    truth = -0.2 * np.ones_like(q)
+    s = 0.004 * np.ones_like(q)
+    ks = []
+    for seed in range(6):
+        r = truth + s * np.random.default_rng(seed).standard_normal(len(q))
+        k = estimate_envelope_K(q, r, s)
+        ks.append(k)
+        windows = [abs(r[i:i + K_ROWS].mean()) for i in range(np.searchsorted(q, 0.035) - K_ROWS + 1)]
+        assert k == pytest.approx(max(windows))                                       # equal weights: the best window mean, not a rounded value
+    assert len(set(np.round(ks, 6))) == len(ks) and np.ptp(ks) < 0.02 and abs(np.mean(ks) - 0.2) < 0.02

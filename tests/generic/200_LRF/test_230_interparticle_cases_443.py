@@ -63,3 +63,26 @@ def test_the_matched_filter_reads_the_effect_but_not_the_baseline_control(seed):
     assert rule_m(matched_filter(QV, effect.M, effect.E, effect.curves, 0))
     control = interparticle_cases(QV, ERR, rg=33.0, strengths=[0.0], case='baseline', amount=0.06, seed=seed)
     assert not rule_m(matched_filter(QV, control.M, control.E, control.curves, 0))
+
+@pytest.mark.fast
+@pytest.mark.parametrize("case, amount", [("clean", None), ("baseline", 0.06)])
+def test_a_case_goes_through_the_pipeline_and_the_first_profile_is_recovered(case, amount):
+    """molass-library#449: ``to_ssd`` of a two-component case; all five cases were also tried by hand (the first profile within 0.03 of the truth)."""
+    import warnings
+    import molass
+    molass.set_progress(False)
+    qv = np.linspace(0.0143, 0.4268, 200)
+    err = 0.0006 * (1 + 0.3 * np.exp(-qv / 0.05))
+    c = interparticle_cases(qv, err, rg=[33.0, 22.0], strengths=[0.255, 0.0], case=case, amount=amount, seed=1, n_frames=240, centres=[70, 150])
+    ssd = c.to_ssd()
+    assert ssd.simulation_truth.case is c and ssd.xr.M.shape == c.M.shape and ssd.uv is not None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        d = ssd.trimmed_copy().corrected_copy().quick_decomposition(2)
+    assert d.num_components == 2
+    qd = d.xr.qv
+    a_true = np.interp(qd, c.qv, c.A[:, 0])
+    A_lib = d.get_xr_matrices()[2]
+    low = (qd >= 0.018) & (qd < 0.04)
+    deviation = [np.mean(np.abs(A_lib[low, k] / A_lib[low, k].mean() - a_true[low] / a_true[low].mean())) for k in range(2)]
+    assert deviation[0] < 0.1                                                                # the first component of the decomposition is the first one of the case

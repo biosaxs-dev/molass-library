@@ -56,6 +56,14 @@ class SoftBoundedInfo(dict):
     ``violation_fraction`` (the share of the band ``cutoff_q <= q < 1.5 cutoff_q`` where ``|r_hat| - 2 s_r > 2 tau``: the data exceed the hard-core envelope
     significantly, e.g. adhesive or soft particles; above the band the ratio of two small numbers is not reliable), ``c_refined`` (the refined concentration at peak 1 or ``None``), ``c_scale`` (the peak of the library's
     curve; the refined curve in its units is ``c_refined * c_scale``), ``refine`` (the dict of the refinement without the curve) and ``q_min_used``.
+
+    **What ``K`` is** (checked in molass-library#450: hard spheres, Rg 33 A, K = 0.255 and 0.51, stated noise, 12 seeds, data from q = 0.0143). ``K`` is the largest
+    significant window mean of ``|B/A|`` of the plain fit, a continuous number: it is **not quantised** (it scattered by 0.002 over the seeds, 0.1668-0.1733 for K = 0.255,
+    which is why two decimals look the same) and the window was the lowest five rows in every run, so seed to seed ``K`` is stable. It is **not the model's ``K``**:
+    at the lowest q of the data ``B/A = -K Phi(2 q R_eff)`` is already below ``K`` (0.198 for K = 0.255 in the window 0.0143-0.0226; the plain fit with the true curve
+    gave 0.197, so the estimator itself is unbiased), and it inherits the error of the concentration curve that was used (0.167 here). When the noise is 4 times the stated
+    one the curve refinement ends at a bound (``refine['at_bound']``, the finding ``refine_at_bound``) and ``K`` falls to 0.09: the offset depends on the noise level and is
+    not part of the scatter that ``Pe`` reports. The fitted model strength is ``refine['K']`` (0.245-0.249 at the stated noise; not reliable when ``at_bound``).
     """
     _ARRAY_KEYS = ('r_hat', 's_r', 'tau', 'r_post', 'c_refined')
 

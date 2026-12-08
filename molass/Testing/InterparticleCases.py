@@ -79,6 +79,19 @@ class InterparticleCase:
     seed: int
     centres: list = field(default_factory=list)
 
+    def to_ssd(self, wv=None, uv_frames=None, slope=None, intercept=None, uv_noise=None, trimmed=False):
+        """A ``SecSaxsData`` of these frames, so that ``case.to_ssd().trimmed_copy().corrected_copy().quick_decomposition(n)`` runs
+        (molass-library#449); the arguments mean what they mean in :meth:`InterparticleFrames.to_ssd`.
+
+        The UV matrix is ``UV_SCALE * sum_k spectrum_k(wavelength) * curves_k(f)`` with the true concentration curves (peak 1) of the
+        components and a protein spectrum whose nucleic-acid contribution grows by 0.1 per component (so that the components differ in UV).
+        The controls (baseline, drift, aggregate, overlap) are in the XR frames only. ``ssd.simulation_truth.case`` is this object.
+        """
+        from types import SimpleNamespace
+        from molass.Testing.Interparticle import _simulated_ssd
+        return _simulated_ssd(self, self.curves, [0.1 * k for k in range(len(self.curves))], SimpleNamespace(case=self),
+                              wv, uv_frames, slope, intercept, uv_noise, trimmed)
+
 
 def interparticle_cases(qv, error, rg=24.5, strengths=(0.255,), case='clean', amount=None, noise_scale=1.0, seed=0, n_frames=300, centres=None, amplitudes=0.33):
     """Frames of several components with a chosen c^2 strength each, optionally with a control artefact (molass-library#443).

@@ -19,9 +19,11 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 - **`load_analysis()` prints a first line and one line per stage** when it rebuilds the decomposition without a `progress_cb` (#446), also when the output is not a terminal; `molass.set_progress(False)` silences them.
 
 ### Added
+- `InterparticleCase.to_ssd()` (#449): the cases of `molass.Testing.interparticle_cases` (several components, the baseline / drift / aggregate / overlap controls) run through `trimmed_copy().corrected_copy().quick_decomposition(n)`; same arguments as `InterparticleFrames.to_ssd`, UV matrix from the true curves (a nucleic-acid share of 0.1 per component makes the spectra differ).
 - `get_xr_matrices().P` / `.C` by name, `Decomposition.get_xr_matrices` docstring names `xr.jv` (frame numbers) next to `xr.qv` (#444, #445).
 
 ### Fixed
+- Documented what the soft-bounded `K` is (#450): a continuous number, stable over noise seeds (not quantised), the lowest-q window mean of `|B/A|` of the plain fit, below the model strength at the lowest q of the data (`Phi(2 q R_eff) < 1`) and dependent on the concentration curve used (about 0.09 instead of 0.17 at four times the stated noise, where the refinement ends at a bound); `SoftBoundedInfo` docstring and a test of `estimate_envelope_K`.
 - Documented, tested and measured what `compute_propagated_error` is (#440): exact for the plain fit of a given curve matrix; for a rank-2 corrected profile the statistical error only, a lower bound that was 1.4 times too small at low q and 2-4 times too large at mid and high q against the scatter over noise draws (hard-sphere truths, stated noise).
 
 ## 1.4.0 (2026-12-03)
