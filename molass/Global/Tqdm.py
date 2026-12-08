@@ -78,6 +78,15 @@ def get_progress():
     return _resolve(stdout_or_null())
 
 
+def notices_enabled():
+    """Whether the one-line notices of long calls (for example :func:`molass.load_analysis`) are printed (molass-library#446).
+
+    Unlike the bars, they are on **also when the output is not a terminal** (an agent or a script reading the output needs them
+    most); only ``set_progress(False)`` or ``MOLASS_PROGRESS=0`` switches them off.
+    """
+    return _progress_setting is not False
+
+
 def tqdm(*args, **kwargs):
     """``tqdm.auto.tqdm`` writing to the current ``sys.stdout`` unless ``file`` is given.
 

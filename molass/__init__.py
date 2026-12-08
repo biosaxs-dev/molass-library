@@ -260,7 +260,11 @@ def load_analysis(analysis_folder, jobid='best', rgcurve=None, in_folder=None, l
 
     Lazy wrapper of :func:`molass.Rigorous.AnalysisFolder.load_analysis`; see there for the details.
     ``light=True`` skips the rebuild of the decomposition (see :func:`analysis_status`); without it the
-    rebuild takes minutes on large data, and ``progress_cb(stage, fraction)`` reports its stages.
+    rebuild takes tens of seconds to minutes on large data (about 90 s for a three-component GRM analysis of
+    SAMPLE1). Without ``progress_cb`` the call prints that it is long-running and one line per stage, also when
+    the output is not a terminal; ``set_progress(False)`` silences these lines, and ``progress_cb(stage, fraction)``
+    reports the stages itself. A ``UserWarning`` "The GRM fit is poor" describes the rebuilt starting
+    decomposition, not the optimized result.
 
     Examples
     --------

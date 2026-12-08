@@ -7,9 +7,11 @@
 import os
 import json
 import tempfile
+import time
 
 import numpy as np
 from molass.Rigorous.AnalysisStatus import AnalysisStatus
+from molass.Global.Tqdm import notices_enabled
 
 
 def _json_safe(value):
@@ -287,9 +289,21 @@ def load_analysis(analysis_folder, jobid='best', rgcurve=None, in_folder=None, l
     The one call for "what happened in this analysis folder", whether the run is finished or still
     going. It rebuilds the decomposition from ``recipe.json``, loads the result of the job selected
     by ``jobid`` and lists the jobs; ``print(info)`` (or ``info.summary()``) answers the usual
-    questions at once. The rebuild replays the whole pipeline and takes minutes on large data: use
+    questions at once. The rebuild replays the whole pipeline and takes **tens of seconds to minutes**
+    (about 90 s for a finished three-component GRM analysis of SAMPLE1): use
     ``light=True`` (or :func:`molass.analysis_status`) when the files are enough, and ``progress_cb``
     to report the stages.
+
+    Without ``progress_cb`` the call prints a first line saying that it is long-running and one line
+    per stage with the elapsed time, also when the output is not a terminal (an agent or a script
+    should be able to tell a long call from a hung one). ``molass.set_progress(False)`` (or
+    ``MOLASS_PROGRESS=0``) silences these lines. With a ``progress_cb`` nothing is printed here: the
+    caller reports.
+
+    The rebuild repeats the model upgrade of the quick decomposition, so a ``UserWarning`` such as
+    ``The GRM fit is poor: ...`` describes the **starting decomposition** rebuilt from the recipe, not the
+    optimized result (see ``info.sv`` for that). To quiet it without ignoring all warnings:
+    ``warnings.filterwarnings("ignore", message="The .* fit is (poor|failed)")``.
 
     Parameters
     ----------
@@ -337,11 +351,26 @@ def load_analysis(analysis_folder, jobid='best', rgcurve=None, in_folder=None, l
     from molass.Rigorous.RunRegistry import read_manifest
 
     analysis_folder = os.path.abspath(analysis_folder)
+    started = time.time()
+    notices = progress_cb is None and notices_enabled()
+
+    def say(text):
+        print(f"load_analysis: {text} ({time.time() - started:.0f} s)", flush=True)
+
+    if notices:
+        print("load_analysis: rebuilding the decomposition from recipe.json; this is a long call (tens of seconds to minutes). "
+              "light=True or molass.analysis_status(folder) reads the files only; molass.set_progress(False) silences these lines.",
+              flush=True)
+
+        def progress_cb(stage, fraction):
+            say("rebuilt the decomposition" if stage == "Done" else stage)
     ssd, trimmed, decomp, recipe = rebuild_decomposition_from_recipe(analysis_folder, in_folder=in_folder,
                                                                      progress_cb=progress_cb)
     rg_cache_path = os.path.join(analysis_folder, "optimized", "cache", "rgcurve.npz")
     decomp._rg_curve_cache_path = rg_cache_path
     jobs = list_rigorous_jobs(analysis_folder)
+    if notices:
+        say(f"loading the result of job {jobid!r} (this includes the Rg curve of the data unless rgcurve= is given)")
     try:
         result = load_rigorous_result(decomp, analysis_folder, jobid=jobid, rgcurve=rgcurve)
     except NoCompletedJobError:

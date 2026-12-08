@@ -48,6 +48,7 @@ FAST_MODULES = {
     "200_LRF/test_180_second_direction_417",
     "200_LRF/test_190_fit_quality_427",
     "200_LRF/test_240_named_matrices_444_445",
+    "200_LRF/test_250_load_analysis_notice_446",
     "210_Ranks/test_215_title_ranks",
     "215_Homogeneity/test_215_Homogeneity",
     "230_ErrorModel/test_010_sedlak_390",
