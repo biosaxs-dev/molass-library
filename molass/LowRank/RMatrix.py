@@ -50,7 +50,9 @@ def _angles(G, normalize=True):
     """Angles (degrees) between the columns whose Gram matrix is ``G``; without ``normalize`` the entries of ``G`` are taken as cosines (the columns
     are unit vectors: the unit profiles in the SVD basis, S1 of the papers)."""
     if not normalize:
-        return np.degrees(np.arccos(np.clip(G, -1, 1)))
+        angles = np.degrees(np.arccos(np.clip(G, -1, 1)))
+        np.fill_diagonal(angles, 0.0)               # a component makes no angle with itself (G_ii is 1 - outside_span^2, not 1)
+        return angles
     norm = np.sqrt(np.outer(np.diag(G), np.diag(G)))
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.degrees(np.arccos(np.clip(G / norm, -1, 1)))
