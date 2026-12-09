@@ -10,7 +10,7 @@ Find this file's absolute path at runtime: `python -c "import molass; print(mola
 
 **`CHANGELOG.md` sits next to this file**: per version, what changed in behavior (read that first when results or output differ
 from what you expect), what was added, and what it requires. To test for a feature instead of a version:
-`hasattr(molass, "fork_analysis")` or `molass.requires("1.4.0")`.
+`hasattr(molass, "fork_analysis")` or `molass.requires("1.4.1")`.
 
 If you're developing `molass-library`/`molass-legacy` themselves (not just
 using the package), see `.github/copilot-instructions.md` and `PROJECT_STATUS.md`

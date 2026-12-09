@@ -11,9 +11,12 @@ differ; read this first), **Added**, **Fixed**, **Requires**. Issue numbers are 
 Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis")`, or
 `molass.requires("1.4.0")` (raises `ImportError` when older). Versions before 1.2.2: see the GitHub Releases.
 
-## Unreleased
+## 1.4.1 (2026-12-09)
+
+Headline: a run API for reproducible and stoppable optimizations (`seed`, `stop_analysis`, `live_status()['error']`), result interpretation (`Score.explain()`, `get_pr()`, `get_r_matrix()`), the recipe pipeline without a finished job, and one notation for the time parameters of the elution models.
 
 ### Changed (behavior)
+- **`edm_curve(..., t0=...)` warns** (#451): the keyword is now `tI` (injection instant); `t0` stays as a deprecated alias with the same result.
 - **`ssd.quick_decomposition()` warns on trimmed data whose baseline is not corrected** (#406): the recipes and the tutorials correct first and the results differ (`ssd.is_corrected`; `AnalysisInfo.trimmed` is such data on purpose).
 - **The optimizer subprocess of `optimize_rigorously` gets a settings and log folder of its own** (`MOLASS_SETTINGS_NAME`, named after the analysis folder, unless you set the variable), so parallel runs never share it (#410); `RUN_MANIFEST.json` records it (`settings_name`).
 - **In a Jupyter kernel the progress bars are text bars** in the cell's stdout stream (at most one update a second), not `tqdm.notebook` widgets, whose saved form is a frozen `0%` frame (#256); `MOLASS_PROGRESS_STYLE=widget` brings them back.
@@ -37,6 +40,9 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 - Clarified the EDM, LKM and GRM time parameters (#451): `edm_curve(..., tI=...)` is the injection instant, the old `t0=` keyword warns and remains an alias, and `EdmComponentCurve.tI` exposes the same value. LKM/GRM `t0` is documented as the hold-up time on the frame-number axis counted from frame 0 when frame-based, and EDM/LKM/GRM docstrings call `R` the retention ratio; incorrect SDM parameter tuples are removed from EDM docstrings.
 - Documented what the soft-bounded `K` is (#450): a continuous number, stable over noise seeds (not quantised), the lowest-q window mean of `|B/A|` of the plain fit, below the model strength at the lowest q of the data (`Phi(2 q R_eff) < 1`) and dependent on the concentration curve used (about 0.09 instead of 0.17 at four times the stated noise, where the refinement ends at a bound); `SoftBoundedInfo` docstring and a test of `estimate_envelope_K`.
 - Documented, tested and measured what `compute_propagated_error` is (#440): exact for the plain fit of a given curve matrix; for a rank-2 corrected profile the statistical error only, a lower bound that was 1.4 times too small at low q and 2-4 times too large at mid and high q against the scatter over noise draws (hard-sphere truths, stated noise).
+
+### Requires
+`molass_legacy>=1.7.4` as in 1.4.0 (no newer legacy is needed), Python 3.12 to 3.14 as before. `molass_gui` 0.8.0 (`molass>=1.4.0`) works unchanged with this version (its 232 tests pass).
 
 ## 1.4.0 (2026-12-03)
 
