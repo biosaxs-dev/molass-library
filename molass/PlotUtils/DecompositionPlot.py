@@ -10,7 +10,7 @@ from molass_legacy.GuinierAnalyzer.SimpleGuinier import SimpleGuinier
 ALLOWED_KEYS = {
     'pairedranges', 'rgcurve', 'title', 'row_labels', 'colorbar', 'debug', 'fig', 'axes',
     'rg_score_threshold', 'rg_marker_size', 'rg_cmap', 'rg_alpha_by_score',
-    'rg_alpha_power',
+    'rg_alpha_power', 'rg_ylim',
 }
 
 def _draw_anomaly_bands(decomposition, xr_ax, uv_ax):
@@ -73,6 +73,25 @@ def make_auto_title(decomposition):
                            getattr(decomposition, 'model', None),
                            getattr(decomposition, 'method_label', None),
                            xr_ranks=getattr(decomposition, 'xr_ranks', None))
+
+RG_RELEVANT_SCORE = 0.5     # data Rg points with a score below this do not set the Rg axis limits (#459)
+RG_MIN_RELEVANT_POINTS = 3
+
+def rg_axis_top(rg_values, scores, model_rg=None, score=RG_RELEVANT_SCORE, margin=1.5):
+    """Upper limit of the Rg axis of the elution plot, or ``None`` when too few points are relevant.
+
+    The autoscale of all Rg points is dominated by the noisy off-peak ones (they reach the cap of the estimator, 100,
+    for a compact peak on a long baseline: 0-140 for a component of Rg 11.4, #459). The limit is ``margin`` times the
+    larger of the maximum of the model Rg and the 95th percentile of the data Rg whose score is at least ``score``."""
+    rg_values = np.asarray(rg_values, dtype=float)
+    scores = np.asarray(scores, dtype=float)
+    good = rg_values[(scores >= score) & np.isfinite(rg_values)]
+    model = np.array([]) if model_rg is None else np.asarray(model_rg, dtype=float)
+    model = model[np.isfinite(model)]
+    if len(good) + len(model) < RG_MIN_RELEVANT_POINTS:
+        return None
+    top = max(np.percentile(good, 95) if len(good) else 0.0, model.max() if len(model) else 0.0)
+    return margin * top if top > 0 else None
 
 def plot_elution_curve(ax, icurve, ccurves, title=None, ylabel=None, rgcurve=None, **kwargs):
     if title is not None:
@@ -151,7 +170,13 @@ def plot_elution_curve(ax, icurve, ccurves, title=None, ylabel=None, rgcurve=Non
             # mappable, so there's no meaningful colorbar to draw for them.
             ax.fig.colorbar(sc, ax=axt, label="$R_g$ Quality", location='bottom')
         ymin, ymax = axt.get_ylim()
-        axt.set_ylim(min(0,ymin), ymax*1.5)
+        rg_ylim = kwargs.get('rg_ylim', None)
+        if rg_ylim is not None:
+            axt.set_ylim(*rg_ylim)
+        else:
+            top = rg_axis_top(rgcurve.rgvalues, rgcurve.scores,
+                              None if reconstructed_rgcurve is None else reconstructed_rgcurve.rgvalues)
+            axt.set_ylim(min(0, ymin), top if top is not None else ymax*1.5)
     return axt
 
 def make_guinier_plot(ax, qv, xr_components, title=None):
@@ -275,6 +300,7 @@ def plot_components_impl(decomposition, **kwargs):
                              rg_cmap=kwargs.get('rg_cmap', 'YlGn'),
                              rg_alpha_by_score=kwargs.get('rg_alpha_by_score', True),
                              rg_alpha_power=kwargs.get('rg_alpha_power', 2),
+                             rg_ylim=kwargs.get('rg_ylim', None),
                              title="XR Elution Curves", ylabel="Scattering Intensity")
 
     # Paired Ranges
