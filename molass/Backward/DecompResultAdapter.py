@@ -98,7 +98,14 @@ def adapted_decomp_result(decomposition, ssd, mapped_curve, debug=False):
                 )
 
     decomp_result.set_area_proportions()
+    recs_before = list(decomp_result.opt_recs)
     decomp_result.remove_unwanted_elements()    # required to compute proportions used in decomp_result.identify_ignorable_elements()
+    dropped = [(k, rec.peak.area_prop) for k, rec in enumerate(recs_before) if not any(rec is r for r in decomp_result.opt_recs)]
+    if dropped:
+        import warnings
+        warnings.warn("remove_unwanted_elements dropped small-area components (index, area proportion): "
+                      + ", ".join(f"{k} ({p:.3f})" for k, p in dropped)
+                      + "; the legacy result has fewer elements than the decomposition (#458)", stacklevel=2)
     return decomp_result
 
 def make_xr_opt_recs_adapted(model, fx, y, peaks):

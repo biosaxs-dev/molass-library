@@ -16,12 +16,12 @@ class Curve(DidYouMeanMixin):
         The y-values of the curve.
     type : str or None
         The type of the curve, e.g., 'i' for intensity curves.  If None, the type is unspecified.
-    max_i : int or None
-        The index of the maximum y-value. Computed on demand. If None, it has not been computed yet.
-    max_x : float or None
-        The x-value corresponding to the maximum y-value. Computed on demand. If None, it has not been computed yet.
-    max_y : float or None
-        The maximum y-value. Computed on demand. If None, it has not been computed yet.
+    max_i : int
+        The index of the maximum y-value. Computed on first access.
+    max_x : float
+        The x-value corresponding to the maximum y-value. Computed on first access.
+    max_y : float
+        The maximum y-value. Computed on first access (it was None until looked up with ``get_max_y()`` before, #458).
     peaks : list of int or None
         The indices of the peaks in the curve. Computed on demand. If None, it has not been computed yet.
     moment : Moment or None
@@ -36,9 +36,9 @@ class Curve(DidYouMeanMixin):
         assert len(x) == len(y)
         self.x = x
         self.y = y
-        self.max_i = None
-        self.max_x = None
-        self.max_y = None
+        self._max_i = None
+        self._max_x = None
+        self._max_y = None
         self.type = type
         self.peaks = None
         self.moment = None
@@ -74,32 +74,55 @@ class Curve(DidYouMeanMixin):
     def set_max(self):
         """Set the maximum value and its index."""
         m = np.argmax(self.y)
-        self.max_i = m
-        self.max_x = self.x[m]
-        self.max_y = self.y[m]
+        self._max_i = m
+        self._max_x = self.x[m]
+        self._max_y = self.y[m]
+
+    # getattr: subclasses that do not call Curve.__init__ still get the lazy behaviour
+    @property
+    def max_i(self):
+        if getattr(self, '_max_i', None) is None:
+            self.set_max()
+        return self._max_i
+
+    @max_i.setter
+    def max_i(self, value):
+        self._max_i = value
+
+    @property
+    def max_x(self):
+        if getattr(self, '_max_x', None) is None:
+            self.set_max()
+        return self._max_x
+
+    @max_x.setter
+    def max_x(self, value):
+        self._max_x = value
+
+    @property
+    def max_y(self):
+        if getattr(self, '_max_y', None) is None:
+            self.set_max()
+        return self._max_y
+
+    @max_y.setter
+    def max_y(self, value):
+        self._max_y = value
 
     def get_max_i(self):
         """Get the index of the maximum y value."""
-        if self.max_i is None:
-            self.set_max()
         return self.max_i
 
     def get_max_y(self):
         """Get the maximum y value."""
-        if self.max_y is None:
-            self.set_max()
         return self.max_y
 
     def get_max_x(self):
         """Get the x value corresponding to the maximum y value."""
-        if self.max_x is None:
-            self.set_max()
         return self.max_x
 
     def get_max_xy(self):
         """Get the (x, y) pair corresponding to the maximum y value."""
-        if self.max_y is None:
-            self.set_max()
         return self.max_x, self.max_y
 
     def get_peaks(self, debug=False, **kwargs):

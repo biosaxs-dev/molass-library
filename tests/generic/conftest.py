@@ -19,6 +19,7 @@ FAST_MODULES = {
     "010_DataObjects/test_020_RgCurve_i0",
     "010_DataObjects/test_030_did_you_mean",
     "010_DataObjects/test_040_peak_shape_431",
+    "010_DataObjects/test_075_curve_lazy_max_458",
     "020_DataUtils/test_020_DropboxSync",
     "020_DataUtils/test_030_inventory_430",
     "110_Trimming/test_020_anomaly_handler",

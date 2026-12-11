@@ -24,7 +24,8 @@ def test_scds_of_a_decomposition_made_with_proportions_452():
 def test_scds_of_three_components_with_a_narrow_one_453():
     from molass_data import SAMPLE4
     decomposition = _corrected(SAMPLE4).quick_decomposition(num_components=3)
-    scds = decomposition.compute_scds()         # was: ValueError, m must be > k
+    with pytest.warns(UserWarning, match="dropped small-area components"):      # #458
+        scds = decomposition.compute_scds()         # was: ValueError, m must be > k
     assert len(scds) == 3
     assert np.isnan(scds[0])                    # the narrow, small component 1 is not evaluated
     assert all(np.isfinite(scds[1:]))
