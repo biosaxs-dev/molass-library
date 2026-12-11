@@ -14,7 +14,7 @@ Reference for the test datasets included in the `molass_data` package (`SAMPLE1`
 | SAMPLE5 | BSA | — | — | — | — | Measured; minor components |
 | PROTEINS5 (`molass_benchmarks`) | five proteins | 1400 | 1074 | — | 5 | Measured mixture of known composition (was SAMPLE6 of molass_data 0.5.0) |
 | OAGI_INTERPARTICLE (`molass_benchmarks` 0.2.0) | OA + GI | 372 | 775 | 0.0075 – 0.4192 | 2 (hint) | Measured; a second, less clear interparticle case next to SAMPLE3 (`20180526/OAGI`) |
-| CYTC_INTERPARTICLE (`molass_benchmarks` 0.3.1) | cytochrome C | 1000 | 783 | 0.0049 – 0.3239 | 2 (borderline: `recommend_ranks` 'possible', SCD 3.0) | Measured; frames 500–1499 of the cytochrome C example of the legacy MOLASS paper (Yonezawa et al. 2023, `20200630_1`): one narrow peak on long baselines with an interparticle effect; use `num_components=1` (the automatic peak detection finds no peak) |
+| CYTC_INTERPARTICLE (`molass_benchmarks` 0.3.1) | cytochrome C | 1000 | 783 | 0.0049 – 0.3239 | 2 (borderline: `recommend_ranks` 'possible', SCD 3.0) | Measured; frames 500–1499 of the cytochrome C example of the legacy MOLASS paper (Yonezawa et al. 2023, `20200630_1`): one narrow peak on long baselines with an interparticle effect; use `num_components=1` (the default recommends two components for this one fronting peak) |
 | FOLDUNFOLD_CONTINUUM (`molass_benchmarks`) | **simulated** | 220 | 773 | 0.0073 – 0.4075 | — | Continuum of fold/unfold species, Rg 52 to 26 Å |
 | FOLDUNFOLD_DISCRETE (`molass_benchmarks`) | **simulated** | 220 | 773 | 0.0073 – 0.4075 | 3 | Three discrete fold/unfold species, Rg 47 / 34 / 22 Å |
 
