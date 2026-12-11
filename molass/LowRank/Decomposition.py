@@ -2006,7 +2006,8 @@ class Decomposition(DidYouMeanMixin):
         Returns
         -------
         list of float
-            The list of SCD values for each component.
+            The list of SCD values, one per component. A component of a small area proportion is not evaluated and has ``nan``
+            (:func:`molass.Backward.RankEstimator.scd_to_rank` takes it as rank 1).
         """
         if debug:
             import molass.Backward.RankEstimator

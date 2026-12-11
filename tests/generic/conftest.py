@@ -52,6 +52,7 @@ FAST_MODULES = {
     "200_LRF/test_190_fit_quality_427",
     "200_LRF/test_240_named_matrices_444_445",
     "200_LRF/test_250_load_analysis_notice_446",
+    "210_Ranks/test_070_scd_helpers_453",
     "210_Ranks/test_215_title_ranks",
     "215_Homogeneity/test_215_Homogeneity",
     "230_ErrorModel/test_010_sedlak_390",
@@ -66,6 +67,9 @@ FAST_MODULES = {
 SLOW_TESTS = {
     ("210_Ranks/test_040_getter_order_independence", "test_getters_are_order_independent"),   # 259 s (rank2), 157 s (rank1)
     ("210_Ranks/test_010_Ranks", "test_010_compute_scds"),                                      # 44 s
+    ("210_Ranks/test_075_scds_452_453", "test_scds_of_a_decomposition_made_with_proportions_452"),
+    ("210_Ranks/test_075_scds_452_453", "test_scds_of_three_components_with_a_narrow_one_453"),
+    ("210_Ranks/test_075_scds_452_453", "test_scds_of_four_components_are_one_per_component_453"),
     ("210_Ranks/test_030_rg_call_order", "test_get_rgs_independent_of_call_order"),             # 33-60 s
     ("200_LRF/test_210_propagated_error_440", "test_pe_against_the_scatter_over_noise_draws_in_the_pipeline"),   # about 40 s (8 pipeline runs)
 }

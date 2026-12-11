@@ -41,12 +41,14 @@ class EcurveProxyCds:
         self.e_curve = e_curve
         self.x = e_curve.x
         self.y = e_curve.y
-        self.max_y = e_curve.max_y
+        self.max_y = e_curve.get_max_y()      # not e_curve.max_y: that stays None until the maximum has been looked up (#452)
         self.spline = e_curve.get_spline()
         self.j_slice = j_slice
         paired_ranges = decomposition.get_pairedranges()
         peak_info = []
-        for pr in paired_ranges:
+        component_indices = []
+        for i, pr in enumerate(paired_ranges):
+            component_indices.append(i if getattr(pr, 'component_index', None) is None else pr.component_index)
             if len(pr.ranges) == 1:
                 range_ = pr.ranges[0]
                 middle = (range_[0] + range_[1]) // 2
@@ -54,6 +56,7 @@ class EcurveProxyCds:
             else:
                 peak_info.append([*pr.ranges[0], pr.ranges[1][1]])
         self.peak_info = peak_info
+        self.component_indices = component_indices      # the component of each peak_info entry (#453)
 
 def compute_scds_impl(decomposition, **kwargs):
     """
@@ -71,7 +74,9 @@ def compute_scds_impl(decomposition, **kwargs):
     Returns
     -------
     list of float
-        The computed SCD values.
+        The computed SCD values, one per component. A component of a small area proportion is not evaluated (as in the
+        analysis of Yonezawa et al. 2023, where minor peaks and shoulders are taken as rank 1): its value is ``nan``,
+        which :func:`scd_to_rank` converts to rank 1 (#453).
     """
     debug = kwargs.get('debug', False)
     if debug:
@@ -89,7 +94,16 @@ def compute_scds_impl(decomposition, **kwargs):
     cds_list = cd.compute_judge_info(rdr_hints)
     if debug:
         print(f"cds_list: {cds_list}")
-    scds = [pair[1] for pair in cds_list]
+    n = decomposition.num_components
+    if len(cds_list) == n and len(ecurve_for_cds.component_indices) == n:
+        return [pair[1] for pair in cds_list]
+    # fewer values than components: place each value at its component (the middle of its peak_info entry is the top_x of the pair)
+    scds = [float('nan')] * n
+    component_of = {entry[1]: k for entry, k in zip(ecurve_for_cds.peak_info, ecurve_for_cds.component_indices)}
+    for top_x, scd in cds_list:
+        k = component_of.get(top_x)
+        if k is not None and k < n:
+            scds[k] = scd
     return scds
 
 def scd_to_rank(scd):
@@ -99,12 +113,12 @@ def scd_to_rank(scd):
     Parameters
     ----------
     scd : float
-        The SCD value to convert.
+        The SCD value to convert; ``nan`` (a component that was not evaluated) gives rank 1.
 
     Returns
     -------
     int
         The estimated rank (1 or 2).
     """
-    rank = 1 if scd < RANK2_SCD_LIMIT else 2
+    rank = 2 if scd >= RANK2_SCD_LIMIT else 1      # nan >= limit is False: rank 1
     return rank

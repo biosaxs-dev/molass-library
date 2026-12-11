@@ -15,11 +15,15 @@ class PairedRange:
         A list of tuples representing the ranges. Each tuple contains two integers (start, end).
     peak_index : int or None
         The index of the peak. It can be None if not specified.
+    component_index : int or None
+        The index of the component of the decomposition this range belongs to. The paired ranges of a decomposition
+        can be fewer than its components: components of a small area proportion get none.
     elm_recs : list or None
         The elution records associated with the ranges. It can be None if not specified.
     """
     def __init__(self, range_, minor=False, peak_index=None, elm_recs=None):
         self.peak_index = peak_index
+        self.component_index = None     # the index of the component, set by make_v1report_ranges_impl (#453)
         if minor:
             ranges = [range_]
         else:

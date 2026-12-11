@@ -88,10 +88,29 @@ def make_v1report_ranges_impl(decomposition, ssd, mapped_curve, area_ratio, conc
         print("area_proportions=", area_proportions)
 
     ret_ranges = []
-    for comp, range_, prop, legacy_range in zip(components, ranges, area_proportions, legacy_ranges):
+    if len(legacy_ranges) == len(components):
+        pairs = list(zip(range(len(components)), range(len(legacy_ranges))))
+    else:
+        # The legacy result drops the elements of a small area proportion (remove_unwanted_elements), so there are fewer
+        # legacy ranges than components; a pairing by index ties the ranges to the wrong components and drops the last
+        # components (#453). Pair each legacy range with the nearest component peak instead.
+        pairs, used = [], set()
+        for j, legacy_range in enumerate(legacy_ranges):
+            top_x = legacy_range[0].top_x
+            candidates = [k for k in range(len(components)) if k not in used]
+            if not candidates:
+                break
+            k = min(candidates, key=lambda k: abs(components[k].peak_index - top_x))
+            used.add(k)
+            pairs.append((k, j))
+        pairs.sort()
+    for k, j in pairs:
+        comp, range_, prop, legacy_range = components[k], ranges[k], area_proportions[k], legacy_ranges[j]
         minor = prop < MINOR_COMPONENT_MAX_PROP
         elm_recs = legacy_range[0].elm_recs     #  legacy_range[0] is a PeakInfo
-        ret_ranges.append(comp.make_paired_range(range_, minor=minor, elm_recs=elm_recs, debug=debug))
+        paired_range = comp.make_paired_range(range_, minor=minor, elm_recs=elm_recs, debug=debug)
+        paired_range.component_index = k        # the components without a range are not evaluated (see compute_scds)
+        ret_ranges.append(paired_range)
 
     if debug:
         from importlib import reload

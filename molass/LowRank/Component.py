@@ -155,6 +155,23 @@ class Component(DidYouMeanMixin):
             self.area = integrate.quad(spline, x[0], x[-1])[0]            
         return self.area
 
+    @staticmethod
+    def _inverse_spline(y_, x_, peak_x):
+        """The function x(y) of one flank of a peak. A very narrow component leaves only a few points above the low-value
+        ratio on a flank (SAMPLE4, three components: 3 points) and a cubic spline needs at least 4 (#453): such a flank is
+        interpolated linearly, which does not extrapolate beyond the points (a lower-order spline did, to far outside the
+        peak). Fewer than 2 points is reported with the peak position."""
+        n = len(y_)
+        if n < 2:
+            raise ValueError(f"the component with its peak at {peak_x:g} is too narrow to compute its range: "
+                             f"{n} point(s) of one flank lie above {LOW_VALUE_RATIO:g} of its height outside "
+                             f"{SAFE_AVOID_WIDTH} points of the peak")
+        if n < 4:
+            y_ = np.asarray(y_, dtype=float)
+            x_ = np.asarray(x_, dtype=float)
+            return lambda height: np.interp(height, y_, x_)
+        return UnivariateSpline(y_, x_, s=0)
+
     def compute_range(self, area_ratio, debug=False, return_also_fig=False):
         """ Compute the range of the i-curve that contains the given area ratio.
         The range is determined by finding the height that gives the desired area ratio
@@ -193,12 +210,12 @@ class Component(DidYouMeanMixin):
 
         asc_start = where_low[0]
         asc_stop = m - SAFE_AVOID_WIDTH + 1
-        asc_spline = UnivariateSpline(y[asc_start:asc_stop], x[asc_start:asc_stop], s=0)
+        asc_spline = self._inverse_spline(y[asc_start:asc_stop], x[asc_start:asc_stop], x[m])
         dsc_start = m + SAFE_AVOID_WIDTH
         dsc_stop = where_low[-1]
         y_ = np.flip(y[dsc_start:dsc_stop])
         x_ = np.flip(x[dsc_start:dsc_stop])
-        dsc_spline = UnivariateSpline(y_, x_, s=0)
+        dsc_spline = self._inverse_spline(y_, x_, x[m])
         x0 = int(x[0])
 
         def ratio_fit_func(p, return_range=False, debug=False):
