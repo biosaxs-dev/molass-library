@@ -9,6 +9,9 @@ from molass.Mapping.MappingInfo import MappingInfo
 ACCEPTABLE_COVERAGE_RATIO = 0.50    # < 0.57 for 20201005_1
 RELIABLE_COVERAGE_RATIO = 0.60      # < 0.70 for 20201006_1, < 0.80 for 20200125_1, < 0.80 for 20200125_2
 ACCEPTABLE_2SIGMA_RATIO = 0.05      #
+WIDTH_DISAGREEMENT_RATIO = 1.5      # one-peak mapping: the EGH-moment slope and the half-height width ratio may differ by this factor (#455)
+MIN_CORRELATION_GAIN = 0.02         # the width-based mapping must raise the shape correlation by this much to count as better
+APPLY_WIDTH_CHECK = False           # True: use the width-based mapping when it is better; False: only record it and warn (experiment 75)
 
 def compute_mapping_coverage(x, y, slope, intercept, debug=False):
     """
@@ -131,6 +134,51 @@ def compute_mapping_by_full_coverage(xr_curve, xr_peaks, uv_curve, uv_peaks, deb
         print("y=", y)
         print("compute_mapping_by_full_coverage: slope=", slope, "intercept=", intercept)
     return MappingInfo(slope, intercept, xr_peaks, uv_peaks, None, None, xr_curve, uv_curve)
+
+def half_height_span(curve, apex_index):
+    """The frames ``(left, right)`` where the curve falls to half of its apex height above the median baseline,
+    or ``None`` when a crossing is missing (the peak runs into the edge of the curve)."""
+    x = np.asarray(curve.x, dtype=float)
+    y = np.asarray(curve.y, dtype=float)
+    i = int(apex_index)
+    base = np.median(y)
+    half = base + (y[i] - base) / 2
+    if y[i] <= base:
+        return None
+    left = i
+    while left > 0 and y[left] > half:
+        left -= 1
+    right = i
+    while right < len(y) - 1 and y[right] > half:
+        right += 1
+    if y[left] > half or y[right] > half:
+        return None
+    xl = x[left] + (half - y[left]) / (y[left + 1] - y[left]) * (x[left + 1] - x[left])
+    xr = x[right - 1] + (y[right - 1] - half) / (y[right - 1] - y[right]) * (x[right] - x[right - 1])
+    return float(xl), float(xr)
+
+
+def one_peak_width_check(xr_curve, xr_peak, uv_curve, uv_peak, slope, ratio=None):
+    """Compare the slope of a one-peak mapping with the ratio of the half-height widths of the two peaks (#455).
+
+    The EGH-moment slope rests on one fitted width per curve; a fit that follows the baseline (XR sigma 41 against a
+    UV sigma of 20 for two peaks of the same half-height width 42 frames, 20200630_1) gives a slope that is off by a
+    factor of two without any other check noticing. Returns ``None`` when a half-height width cannot be measured,
+    else a dict with ``xr_span``, ``uv_span``, ``width_slope`` (UV width / XR width), ``egh_slope``, ``disagreement``
+    (>= 1), ``disagrees`` (``disagreement > ratio``) and, as the alternative mapping through (left, apex, right) of
+    both peaks, ``slope`` and ``intercept``."""
+    ratio = WIDTH_DISAGREEMENT_RATIO if ratio is None else ratio
+    xs = half_height_span(xr_curve, xr_peak)
+    ys = half_height_span(uv_curve, uv_peak)
+    if xs is None or ys is None or xs[1] <= xs[0] or ys[1] <= ys[0]:
+        return None
+    width_slope = (ys[1] - ys[0]) / (xs[1] - xs[0])
+    disagreement = max(width_slope / slope, slope / width_slope)
+    px, py = float(xr_curve.x[xr_peak]), float(uv_curve.x[uv_peak])
+    s, b = linregress([xs[0], px, xs[1]], [ys[0], py, ys[1]])[0:2]
+    return dict(xr_span=xs, uv_span=ys, width_slope=float(width_slope), egh_slope=float(slope),
+                disagreement=float(disagreement), disagrees=bool(disagreement > ratio), slope=float(s), intercept=float(b))
+
 
 PEAK_CORE_FRACTION = 0.5    # the core of a peak: the contiguous region above this fraction of its height
 MIN_CORE_POINTS = 3
@@ -325,8 +373,32 @@ def estimate_mapping_for_matching_peaks(xr_curve, xr_peaks, uv_curve, uv_peaks, 
             if not reliable:
                 return compute_mapping_by_full_coverage(xr_curve, xr_peaks, uv_curve, uv_peaks, debug=debug)
 
-        return MappingInfo(slope, intercept, xr_peaks, uv_peaks, xr_moment, uv_moment, xr_curve, uv_curve,
-                           resolution_frames=resolution_frames)
+        width_check = None
+        if xr_moment is not None:
+            width_check = one_peak_width_check(xr_curve, xr_peaks[0], uv_curve, uv_peaks[0], slope)
+            if width_check is not None and width_check["disagrees"]:
+                q_now = MappingInfo(slope, intercept, xr_peaks, uv_peaks, None, None, xr_curve, uv_curve).quality
+                q_alt = MappingInfo(width_check["slope"], width_check["intercept"], xr_peaks, uv_peaks, None, None,
+                                    xr_curve, uv_curve).quality
+                better = bool(q_alt.correlation > q_now.correlation + MIN_CORRELATION_GAIN)     # nan compares False
+                width_check.update(correlation=float(q_now.correlation), alt_correlation=float(q_alt.correlation),
+                                   alt_coverage=float(q_alt.coverage), alt_better=better)
+                if better:
+                    import warnings
+                    warnings.warn(
+                        f"One-peak mapping: the slope from the EGH moments ({slope:.3g}) disagrees with the ratio of the "
+                        f"half-height widths of the XR and UV peaks ({width_check['width_slope']:.3g}), and the mapping "
+                        f"through the half-height points of both peaks (slope {width_check['slope']:.3g}) matches the "
+                        f"shapes better (correlation {q_alt.correlation:.2f} against {q_now.correlation:.2f}). "
+                        + ("It is used." if APPLY_WIDTH_CHECK else "It is not used: see mapping.width_check and "
+                           "molass.Mapping.SimpleMapper.APPLY_WIDTH_CHECK.") + " (#455)", UserWarning, stacklevel=2)
+                    if APPLY_WIDTH_CHECK:
+                        slope, intercept = width_check["slope"], width_check["intercept"]
+
+        mapping = MappingInfo(slope, intercept, xr_peaks, uv_peaks, xr_moment, uv_moment, xr_curve, uv_curve,
+                              resolution_frames=resolution_frames)
+        mapping.width_check = width_check
+        return mapping
     else:
         assert retry, "Mapping coverage is not acceptable after retry."
         xr_curve_ = xr_curve.corrected_copy()

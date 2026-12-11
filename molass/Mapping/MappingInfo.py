@@ -50,8 +50,16 @@ class MappingInfo:
         (see ``SimpleMapper.refine_peak_position``). ``None`` when it was not estimated, e.g.
         for a single-peak mapping, which rests on the peak moment and curve extent and is
         much less certain. It covers noise only: asymmetry or overlapping peaks add to it.
+    width_check : dict or None
+        For a mapping from a single peak per channel: the half-height spans and width ratio of the two peaks
+        compared with the EGH-moment slope (``width_slope``, ``egh_slope``, ``disagreement``, ``disagrees``, and
+        the alternative ``slope`` / ``intercept``). When they disagree by more than a factor of 1.5, the shape
+        correlation of both mappings is added (``correlation``, ``alt_correlation``, ``alt_better``); if the
+        alternative is better a warning is issued, and the alternative is used when
+        ``molass.Mapping.SimpleMapper.APPLY_WIDTH_CHECK`` is True (#455). ``None`` for all other mappings.
     """
     resolution_frames = None    # class-level default for objects created before this attribute existed
+    width_check = None          # one-peak mappings: the half-height width comparison of SimpleMapper.one_peak_width_check (#455)
 
     def __init__(self, slope, intercept, xr_peaks, uv_peaks, xr_moment, uv_moment, xr_curve, uv_curve,
                  resolution_frames=None):
