@@ -76,8 +76,9 @@ def make_auto_title(decomposition):
 
 RG_RELEVANT_SCORE = 0.5     # data Rg points with a score below this do not set the Rg axis limits (#459)
 RG_MIN_RELEVANT_POINTS = 3
+RG_TOP_MARGIN = 2.0         # blank room above the Rg points: the legend and the elution peak are drawn there (#459)
 
-def rg_axis_top(rg_values, scores, model_rg=None, score=RG_RELEVANT_SCORE, margin=1.5):
+def rg_axis_top(rg_values, scores, model_rg=None, score=RG_RELEVANT_SCORE, margin=RG_TOP_MARGIN):
     """Upper limit of the Rg axis of the elution plot, or ``None`` when too few points are relevant.
 
     The autoscale of all Rg points is dominated by the noisy off-peak ones (they reach the cap of the estimator, 100,

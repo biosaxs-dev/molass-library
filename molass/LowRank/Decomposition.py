@@ -1181,7 +1181,7 @@ class Decomposition(DidYouMeanMixin):
         rg_marker_size : float, optional
             Marker size for the Rg scatter points.  Default is ``12``.
         rg_ylim : tuple of (float, float), optional
-            Limits of the Rg axis. By default the upper limit is 1.5 times the larger of the model Rg and the
+            Limits of the Rg axis. By default the upper limit is 2 times the larger of the model Rg and the
             95th percentile of the Rg points with a score of at least 0.5, so that noisy off-peak points do not
             squeeze the curves (molass-library#459).
         rg_cmap : str, optional

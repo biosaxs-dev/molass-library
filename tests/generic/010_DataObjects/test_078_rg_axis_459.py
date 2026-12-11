@@ -23,8 +23,8 @@ def make_rg():
 
 def test_top_ignores_low_score_points():
     rg = make_rg()
-    assert rg_axis_top(rg.rgvalues, rg.scores) == 1.5 * 11.5
-    assert rg_axis_top(rg.rgvalues, rg.scores, model_rg=[11.0, 12.0, np.nan]) == 1.5 * 12.0
+    assert rg_axis_top(rg.rgvalues, rg.scores) == 2.0 * 11.5
+    assert rg_axis_top(rg.rgvalues, rg.scores, model_rg=[11.0, 12.0, np.nan]) == 2.0 * 12.0
 
 
 def test_top_is_none_when_too_few_points_are_relevant():
@@ -43,5 +43,5 @@ def draw(**kwargs):
 
 
 def test_plot_uses_the_confident_points_and_rg_ylim_overrides():
-    assert draw() < 20
+    assert draw() < 30
     assert draw(rg_ylim=(0, 30)) == 30
