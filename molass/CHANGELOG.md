@@ -11,6 +11,11 @@ differ; read this first), **Added**, **Fixed**, **Requires**. Issue numbers are 
 Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis")`, or
 `molass.requires("1.4.0")` (raises `ImportError` when older). Versions before 1.2.2: see the GitHub Releases.
 
+## Unreleased
+
+### Changed (behavior)
+- **`optimize_rigorously(num_jobs=N)` reseeds the optimizer in every round: round `r` uses `seed + r`** (#460). Before, every round used `seed`, so a round that did not improve was followed by an exact replay of itself (same start, same seed, deterministic search). Round 0 is unchanged, so a one-job run and the first job of a multi-job run still reproduce the GUI run of the same recipe and seed (#408); later rounds of a `num_jobs > 1` run differ from earlier versions. `seed.txt` of each job says its seed; `recipe.json` keeps `seed`.
+
 ## 1.4.1 (2026-12-09)
 
 Headline: a run API for reproducible and stoppable optimizations (`seed`, `stop_analysis`, `live_status()['error']`), result interpretation (`Score.explain()`, `get_pr()`, `get_r_matrix()`), the recipe pipeline without a finished job, and one notation for the time parameters of the elution models.

@@ -477,7 +477,7 @@ def optimizer_environment(extra):
         backrunner.subprocess = real
 
 
-def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=None, niter=20, method="BH", frozen_components=None, frozen_param_groups=None, trimmed_ssd=None, clear_jobs=True, function_code=None, in_process=False, monitor=True, async_=True, progress='dashboard', max_trials=0, debug=False, _dry_run=False, ns_narrow_bounds=True, ns_adaptive_nsteps=False, ns_nsteps=None, solver_kwargs=None, seed_params=None, constraints=None, pipeline_recipe=None, fronting=None, note=None, seed_source=None, seed=1234, threads=None):
+def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=None, niter=20, method="BH", frozen_components=None, frozen_param_groups=None, trimmed_ssd=None, clear_jobs=True, function_code=None, in_process=False, monitor=True, async_=True, progress='dashboard', max_trials=0, debug=False, _dry_run=False, ns_narrow_bounds=True, ns_adaptive_nsteps=False, ns_nsteps=None, solver_kwargs=None, seed_params=None, constraints=None, pipeline_recipe=None, fronting=None, note=None, seed_source=None, seed=1234, threads=None, _recipe_seed=None):
     """
     Make a rigorous decomposition using a given RG curve.
 
@@ -836,8 +836,9 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
                                    seeded_from=seed_source if seed_source is not None else "seed_params")
 
     if pipeline_recipe is not None:
-        # the random seed of the optimizer (not the starting vector, which is ``seed_params``)
-        pipeline_recipe = dict(pipeline_recipe, optimizer_seed=seed)
+        # the random seed of the optimizer (not the starting vector, which is ``seed_params``); with num_jobs the
+        # recipe keeps the seed of the call, ``seed`` is that of this round (#460)
+        pipeline_recipe = dict(pipeline_recipe, optimizer_seed=seed if _recipe_seed is None else int(_recipe_seed))
         pipeline_recipe = with_provenance(pipeline_recipe, analysis_folder, note)
     # Suppress verbose legacy output unless debug=True.
     # The pre-optimization pipeline (folder setup, dataset construction,

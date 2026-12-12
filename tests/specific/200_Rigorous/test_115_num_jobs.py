@@ -112,6 +112,39 @@ def test_num_jobs_dry_run_returns_none(tmp_path):
     assert result is None
 
 
+def test_num_jobs_reseeds_every_round(tmp_path, monkeypatch):
+    """Round r of num_jobs uses seed + r (#460): a round that does not improve must not be replayed exactly.
+
+    The optimizer is replaced by a recorder, so only the arguments of each round are checked: the seed of the
+    optimizer varies with the round (round 0 keeps ``seed``), while the recipe keeps the seed of the call.
+    """
+    import molass.Rigorous.RigorousImplement as impl
+
+    calls = []
+
+    class _Done:
+        def wait(self, timeout=None):
+            return self
+
+    def _record(decomposition, rgcurve, **kwargs):
+        calls.append(kwargs)
+        return _Done()
+
+    monkeypatch.setattr(impl, "make_rigorous_decomposition_impl", _record)
+    trimmed, corrected, decomp = _make_decomp()
+
+    decomp.optimize_rigorously(
+        analysis_folder=str(tmp_path / "test_run"),
+        num_jobs=3,
+        async_=False,
+        seed=1234,
+    )
+
+    assert [c["seed"] for c in calls] == [1234, 1235, 1236]
+    assert {c["_recipe_seed"] for c in calls} == {1234}
+    assert [c["clear_jobs"] for c in calls] == [True, False, False]
+
+
 def test_num_jobs_single_matches_old_default(tmp_path):
     """num_jobs=1 (default) must not change existing single-job behavior/validation."""
     trimmed, corrected, decomp = _make_decomp()

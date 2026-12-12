@@ -2462,8 +2462,9 @@ class Decomposition(DidYouMeanMixin):
             and the same library versions give the same trajectory (a run of the GUI's recipe with seed
             1234 followed the GUI run exactly, #408); the later trials of a monitor count up from the seed.
             Results can still differ between machines (#386): the seed does not fix a different BLAS, numpy
-            or a float comparison in the quick decomposition that precedes it. Every round of ``num_jobs``
-            uses the same seed.
+            or a float comparison in the quick decomposition that precedes it. With ``num_jobs > 1`` round ``r``
+            uses ``seed + r`` (``seed.txt`` of each job says which; ``recipe.json`` keeps ``seed``), so that a round
+            that did not improve is not followed by an exact replay of itself (#460); round 0 is unchanged.
         threads : int or None, optional
             Limit the threads of the numerical libraries (``OMP_NUM_THREADS``, ``MKL_NUM_THREADS``,
             ``OPENBLAS_NUM_THREADS``) of the optimizer subprocess. Default ``None``: no limit, the
@@ -2716,8 +2717,10 @@ class Decomposition(DidYouMeanMixin):
                 # this round's wait() blocks -- the overall call still blocks the caller
                 # per the async_=False contract enforced above.
                 # the seed starts job 000 only: later rounds continue from the best parameters of all rounds so
-                # far (an explicit seed would take priority over that and restart every round from the seed, #396)
-                run_info = make_rigorous_decomposition_impl(self, rgcurve, analysis_folder=analysis_folder, method=method, niter=niter, frozen_components=frozen_components, frozen_param_groups=frozen_param_groups, trimmed_ssd=trimmed_ssd, clear_jobs=(round_idx == 0), function_code=function_code, in_process=in_process, monitor=monitor, async_=True, progress=progress, max_trials=max_trials, debug=debug, _dry_run=_dry_run, ns_narrow_bounds=ns_narrow_bounds, ns_adaptive_nsteps=ns_adaptive_nsteps, ns_nsteps=ns_nsteps, solver_kwargs=solver_kwargs, seed_params=(seed_params if round_idx == 0 else None), constraints=constraints, pipeline_recipe=pipeline_recipe, fronting=fronting, note=note, seed_source=seed_source, seed=seed, threads=threads)
+                # far (an explicit seed would take priority over that and restart every round from the seed, #396).
+                # The optimizer seed of round r is seed + r (#460): a round that did not improve would otherwise be
+                # followed by an exact replay (same start, same seed, deterministic search); round 0 is unchanged.
+                run_info = make_rigorous_decomposition_impl(self, rgcurve, analysis_folder=analysis_folder, method=method, niter=niter, frozen_components=frozen_components, frozen_param_groups=frozen_param_groups, trimmed_ssd=trimmed_ssd, clear_jobs=(round_idx == 0), function_code=function_code, in_process=in_process, monitor=monitor, async_=True, progress=progress, max_trials=max_trials, debug=debug, _dry_run=_dry_run, ns_narrow_bounds=ns_narrow_bounds, ns_adaptive_nsteps=ns_adaptive_nsteps, ns_nsteps=ns_nsteps, solver_kwargs=solver_kwargs, seed_params=(seed_params if round_idx == 0 else None), constraints=constraints, pipeline_recipe=pipeline_recipe, fronting=fronting, note=note, seed_source=seed_source, seed=(seed if round_idx == 0 else seed + round_idx), threads=threads, _recipe_seed=seed)
                 if run_info is None:
                     return None  # _dry_run=True: pre-flight checks done, nothing to run/wait on
                 if on_round_start is not None:
