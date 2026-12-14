@@ -153,6 +153,14 @@ class AnalysisInfo(AnalysisStatus):
             "Freeze JSON: info.freeze(path, include=('curves', 'kratky', 'rgcurve'))",
         ])
 
+    def bound_report(self):
+        """The parameters of the result on a bound the library sets, with the recipe's fronting flags (molass-library#462)."""
+        if self.result is None:
+            return None
+        from molass.LowRank.BoundReport import bound_report
+        flags = (self.recipe or {}).get('fronting')
+        return bound_report(self.result, fronting_flags=flags)
+
     def _result_lines(self):
         if self.result is None:
             return ["result: none yet (no job has a real result)"]
@@ -160,6 +168,12 @@ class AnalysisInfo(AnalysisStatus):
         skews = self.component_skewness
         if skews is not None:
             lines.append("component skewness (negative = fronting): " + ", ".join(f"{s:.2f}" for s in skews))
+        try:
+            report = self.bound_report()
+        except Exception:
+            report = None
+        if report:
+            lines.extend("on a bound: " + line for line in report.lines())
         return lines
 
     def to_summary_dict(self, include=()):

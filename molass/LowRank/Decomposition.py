@@ -2046,6 +2046,21 @@ class Decomposition(DidYouMeanMixin):
         scd_colors = ['green' if rank == 1 else 'red' for rank in ranks]
         return peak_top_xes, scd_colors
     
+    def bound_report(self, fronting_flags=None):
+        """The parameters of this XR decomposition that sit on a bound the library sets, and what the data say about it.
+
+        Checks EGH ``tau`` / EDM ``b`` of a component that may not front (``fronting_flags``, default the policy's),
+        EDM ``c_inj`` on its floor and the shared ``e`` on the edge of its quick-stage range; for a component that
+        may not front it adds the tau/sigma of the data remainder in its window (molass-library#462).
+
+        Returns
+        -------
+        BoundReport
+            Printable; empty (falsy) when nothing is on a bound.
+        """
+        from molass.LowRank.BoundReport import bound_report
+        return bound_report(self, fronting_flags=fronting_flags)
+
     def upgrade(self, model, *, rgcurve=None, model_params=None, match_curves=False, debug=False, **kwargs):
         """
         Upgrade the decomposition to a physics-aware column model (SDM, EDM, LKM or GRM).
