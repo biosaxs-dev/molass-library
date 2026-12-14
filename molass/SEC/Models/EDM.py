@@ -51,9 +51,8 @@ class EDM:
         from molass.SEC.Models.EdmOptimizer import optimize_edm_xr_decomposition, refine_edm_per_component, resolve_proportions_target
         from molass.SEC.Models.UvOptimizer import optimize_uv_decomposition
 
-        # Soft prior on the area shares of the components (proportions_weight > 0): the target is the shares of the
-        # decomposition being upgraded, used by both XR passes.
-        target = resolve_proportions_target(decomposition, kwargs)
+        # Opt-in soft prior on the area shares (proportions_weight > 0, needs proportions_target): validated here, used by both XR passes.
+        target = resolve_proportions_target(kwargs)
         if target is not None:
             kwargs['proportions_target'] = target
 

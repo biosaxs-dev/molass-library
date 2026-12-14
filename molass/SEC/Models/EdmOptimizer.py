@@ -52,19 +52,21 @@ def _edm_collapsed(curves, x, y, ref_heights=None):
     return _collapsed_arrays([c.get_y(x) for c in curves], y, ref_heights)
 
 
-def resolve_proportions_target(decomposition, kwargs):
-    """The target area shares of the proportions prior, or ``None`` when it is off.
+def resolve_proportions_target(kwargs):
+    """The target area shares of the proportions prior (normalised), or ``None`` when it is off.
 
-    The prior is on when ``proportions_weight > 0``. The target is ``proportions_target`` (one share per
-    component) if given, else the area shares of the elution curves of ``decomposition`` (the EGH fit that is
-    being upgraded, so the ``proportions`` of ``quick_decomposition`` are kept)."""
+    The prior is on when ``proportions_weight > 0``; it then needs an explicit ``proportions_target`` (one
+    share or proportion per component). The shares of the decomposition being upgraded are deliberately not
+    used as a default: they are often machine-chosen (molass-library#461, molass-researcher experiment 76c)."""
     weight = float(kwargs.get('proportions_weight', 0.0) or 0.0)
     if weight <= 0.0:
         return None
     target = kwargs.get('proportions_target', None)
     if target is None:
-        target = [float(np.sum(c.get_xy()[1])) for c in decomposition.xr_ccurves]
+        raise ValueError("proportions_weight > 0 needs proportions_target, e.g. the proportions given to quick_decomposition()")
     target = np.asarray(target, dtype=float)
+    if target.ndim != 1 or np.any(target < 0) or not target.sum() > 0:
+        raise ValueError("proportions_target must be a 1-D sequence of non-negative numbers with a positive sum")
     return target / target.sum()
 
 
@@ -98,13 +100,17 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
             Increase to enforce tighter position anchoring.
 
         proportions_weight : float, optional
-            Weight of a soft prior that keeps the area shares of the components near those of the
-            decomposition being upgraded (the ``proportions`` of ``quick_decomposition``). The penalty is
+            Weight of an opt-in soft prior that keeps the area shares of the components near
+            ``proportions_target``. The penalty is
             ``proportions_weight * sum(y**2) * sum_k (share_k - target_k)**2``. Default 0 (off): the fit then
-            uses the squared residual only, and a weak component can shrink to nothing.
+            uses the squared residual only, and a weak component can shrink to nothing
+            (molass-library#461). A weight of about 1 repaired such a component on OAGI_INTERPARTICLE;
+            0.01-0.1 did only in part. Use it with proportions you chose; with the shares of an automatic
+            decomposition it made 3 of 4 bundled samples fit worse.
 
         proportions_target : array-like, optional
-            Target area shares (normalised); default: the area shares of the elution curves of ``decomposition``.
+            The target proportions (normalised), e.g. the ``proportions`` given to ``quick_decomposition()``.
+            Required when ``proportions_weight > 0``.
 
         e_bounds : tuple or None, optional
             Lower and upper bounds for the porosity parameter ``e`` (index 4
@@ -193,7 +199,7 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
     )
     position_anchor_scale = kwargs.get('position_anchor_scale', 1e-5)
     prop_weight = float(kwargs.get('proportions_weight', 0.0) or 0.0)
-    prop_target = resolve_proportions_target(decomposition, kwargs)
+    prop_target = resolve_proportions_target(kwargs)
 
     shape = init_params.shape
 
@@ -491,12 +497,7 @@ def refine_edm_per_component(edm_ccurves, x, y, **kwargs):
     cinj_min = kwargs.get('cinj_min', 0.05)
     position_anchor_scale = kwargs.get('position_anchor_scale', 1e-5)
     prop_weight = float(kwargs.get('proportions_weight', 0.0) or 0.0)
-    prop_target = None
-    if prop_weight > 0.0:
-        if kwargs.get('proportions_target', None) is None:
-            raise ValueError("proportions_weight > 0 needs proportions_target here (upgrade() sets it from the source decomposition)")
-        prop_target = np.asarray(kwargs['proportions_target'], dtype=float)
-        prop_target = prop_target / prop_target.sum()
+    prop_target = resolve_proportions_target(kwargs)
 
     # Extract shared column from first component (all share them by construction).
     p0 = edm_ccurves[0].params   # [t0, u, a, b, e, Dz, cinj]
