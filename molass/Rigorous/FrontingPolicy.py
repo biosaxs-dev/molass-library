@@ -31,6 +31,18 @@ component |tau / sigma| < 0.01 (molass-researcher experiments 53 and 54); a sing
 
 MODES = ('auto', 'allow', 'forbid', 'legacy')
 
+DEFAULT_MODE_VARIABLE = 'MOLASS_FRONTING'
+"""Environment variable that changes the mode used when none is given (``'auto'``, ``'allow'`` or ``'forbid'``): for trying
+another default in the GUI or a notebook without editing code (``set MOLASS_FRONTING=allow`` before starting it). The
+mode of a recipe that records one, and an explicit ``fronting=``, are not affected."""
+
+
+def default_mode():
+    """The mode used when none is given: the value of ``MOLASS_FRONTING`` if it is one of ``auto``, ``allow``, ``forbid``, else ``'auto'``."""
+    import os
+    value = os.environ.get(DEFAULT_MODE_VARIABLE, '').strip().lower()
+    return value if value in ('auto', 'allow', 'forbid') else 'auto'
+
 
 def _model_of(decomposition):
     return decomposition.xr_ccurves[0].model
@@ -76,7 +88,8 @@ def resolve_fronting(decomposition, mode=None, *, target_model=None, threshold=F
         ``upgrade()`` of one (its EGH source is used).
     mode : str, sequence of bool or None
         ``'auto'``, ``'allow'``, ``'forbid'``, ``'legacy'`` or the flags themselves (see the module
-        docstring). ``None``: the flags the decomposition already carries (``fronting_flags``), else ``'auto'``.
+        docstring). ``None``: the flags the decomposition already carries (``fronting_flags``), else the default
+        mode (``'auto'``, or what the environment variable ``MOLASS_FRONTING`` says: see :func:`default_mode`).
     target_model : str, optional
         The model the flags are for, when it is not the decomposition's own, e.g. ``'edm'`` while the
         decomposition is still the EGH one ``upgrade('EDM')`` starts from.
@@ -96,7 +109,7 @@ def resolve_fronting(decomposition, mode=None, *, target_model=None, threshold=F
         stored = getattr(decomposition, 'fronting_flags', None)
         if stored is not None:
             return [bool(v) for v in stored]
-        mode = 'auto'
+        mode = default_mode()
     if not isinstance(mode, str):
         flags = [bool(v) for v in mode]
         if len(flags) != n:
