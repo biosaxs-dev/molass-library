@@ -131,10 +131,17 @@ class AnalysisInfo(AnalysisStatus):
         return decomposition_from_recipe(self.recipe, self.trimmed, hints)
 
     def describe(self):
-        """List the main post-analysis accessors available from this loaded result."""
+        """The result in a few lines (job, SV / fv, model, ranks, fronting) and the main post-analysis accessors; see also ``summary()``."""
         if self.result is None:
             return "No completed result is available yet."
-        return "\n".join((
+        recipe = self.recipe or {}
+        fronting = recipe.get('fronting')
+        head = self._result_lines() + [
+            f"model: {recipe.get('model')}, ranks: {recipe.get('xr_ranks')}, "
+            f"fronting allowed per component: {fronting if fronting is not None else 'not recorded'}",
+            "Accessors (see also info.summary()):",
+        ]
+        return "\n".join(head + [
             "Elution moments: result.xr_icurve.get_moment().get_meanstd()",
             "Component curves: result.xr_ccurves[k].get_moment().get_meanstd()",
             "Data Rg curve: decomp.get_rg_curve()",
@@ -144,7 +151,7 @@ class AnalysisInfo(AnalysisStatus):
             "Kratky shape match: result.get_kratky_shape_match()",
             "LRF residual: result.get_lrf_residual()",
             "Freeze JSON: info.freeze(path, include=('curves', 'kratky', 'rgcurve'))",
-        ))
+        ])
 
     def _result_lines(self):
         if self.result is None:

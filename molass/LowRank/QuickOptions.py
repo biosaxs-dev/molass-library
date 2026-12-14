@@ -36,6 +36,12 @@ QUICK_OPTIONS = [
         The exact ratios do not need to be known precisely;
         even a rough estimate (e.g., ``[2, 1]`` when the true ratio is ``[1, 1]``)
         is usually sufficient.
+
+        The values are recorded as the analyst's stance (``decomposition.stance``): a later
+        ``upgrade('edm')`` keeps the area shares of the components near them
+        (``proportions_tolerance``, see ``molass.LowRank.Stance``) and says so when it cannot.
+        The area shares a decomposition actually has are returned by
+        ``decomposition.get_proportions()``.
     """),
     Option("xslices", "list of slice, optional", """
         Precomputed slices over the XR icurve's frame axis, used instead of deriving
