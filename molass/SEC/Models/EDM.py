@@ -51,7 +51,10 @@ class EDM:
         from molass.SEC.Models.EdmOptimizer import optimize_edm_xr_decomposition, refine_edm_per_component, resolve_proportions_target
         from molass.SEC.Models.UvOptimizer import optimize_uv_decomposition
 
-        # Opt-in soft prior on the area shares (proportions_weight > 0, needs proportions_target): validated here, used by both XR passes.
+        # Soft prior on the area shares, used by both XR passes: on by default when the analyst stated proportions
+        # (tolerance in share points, LowRank/Stance.py), otherwise opt-in with proportions_weight + proportions_target.
+        from molass.LowRank.Stance import resolve_prior, check_upgrade
+        prior_on = resolve_prior(decomposition, kwargs)
         target = resolve_proportions_target(kwargs)
         if target is not None:
             kwargs['proportions_target'] = target
@@ -81,6 +84,7 @@ class EDM:
             new_uv_ccurves = optimize_uv_decomposition(decomposition, new_xr_ccurves, preserve_ratios=True, **kwargs)
         edm_decomposition = decomposition.copy_with_new_components(new_xr_ccurves, new_uv_ccurves)
         edm_decomposition.fronting_flags = fronting_flags
+        check_upgrade(decomposition, edm_decomposition, prior_on)
 
         if debug:
             import matplotlib.pyplot as plt

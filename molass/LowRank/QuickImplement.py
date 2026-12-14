@@ -52,6 +52,8 @@ def make_decomposition_impl(ssd, num_components=None, **kwargs):
 
     decomposition = Decomposition(ssd, xr_icurve, xr_ccurves, uv_icurve, uv_ccurves, **kwargs)
     decomposition.method_label = "quick decomposition"
+    from molass.LowRank.Stance import make_stance
+    decomposition.stance = make_stance(requested_num_components, proportions, xr_peakpositions)
     warn_on_implausible_component_rg(ssd, decomposition)
     return decomposition
 

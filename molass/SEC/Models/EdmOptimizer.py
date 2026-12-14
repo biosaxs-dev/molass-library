@@ -100,17 +100,22 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
             Increase to enforce tighter position anchoring.
 
         proportions_weight : float, optional
-            Weight of an opt-in soft prior that keeps the area shares of the components near
-            ``proportions_target``. The penalty is
-            ``proportions_weight * sum(y**2) * sum_k (share_k - target_k)**2``. Default 0 (off): the fit then
-            uses the squared residual only, and a weak component can shrink to nothing
-            (molass-library#461). A weight of about 1 repaired such a component on OAGI_INTERPARTICLE;
-            0.01-0.1 did only in part. Use it with proportions you chose; with the shares of an automatic
-            decomposition it made 3 of 4 bundled samples fit worse.
+            Weight of a soft prior that keeps the area shares of the components near ``proportions_target``. The
+            penalty is ``proportions_weight * sum(y**2) * sum_k (share_k - target_k)**2``. **On by default when the
+            analyst stated ``proportions`` to ``quick_decomposition()``** (see ``molass.LowRank.Stance``): the weight
+            is then set from ``proportions_tolerance``. An explicit value overrides that (0 switches the prior off);
+            without a stated ``proportions`` the prior is off (weight 0) and a weak component can shrink to nothing
+            (molass-library#461). With proportions of an automatic decomposition the prior made 3 of 4 bundled samples
+            fit worse, which is why only a stated ``proportions`` turns it on.
+
+        proportions_tolerance : float or None, optional
+            How far, in share points (of the whole area), a component may be from the stated proportions before the
+            prior costs as much as the misfit of the source fit: weight = (relative residual of the source fit /
+            tolerance)**2. Default 0.03; ``None`` switches the default-on prior off.
 
         proportions_target : array-like, optional
-            The target proportions (normalised), e.g. the ``proportions`` given to ``quick_decomposition()``.
-            Required when ``proportions_weight > 0``.
+            The target proportions (normalised); default: the stated ``proportions`` of the decomposition.
+            Required when ``proportions_weight > 0`` and none was stated.
 
         e_bounds : tuple or None, optional
             Lower and upper bounds for the porosity parameter ``e`` (index 4

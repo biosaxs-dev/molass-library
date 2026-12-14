@@ -1453,7 +1453,12 @@ class SecSaxsData(DidYouMeanMixin):
         """
         opts = self.recommend_decomposition_options()
         opts.update(kwargs)
-        return self.quick_decomposition(**opts)
+        decomp = self.quick_decomposition(**opts)
+        # What the software chose is not the analyst's stance (Copilot/DEFAULTS_PRINCIPLES.md); what the caller gave is.
+        for key, entry in decomp.stance.items():
+            if key not in kwargs:
+                entry['source'] = 'recommended'
+        return decomp
 
     def quick_decomposition(self, num_components=None, ranks=None, **kwargs):
         """ssd.quick_decomposition(num_components=None, proportions=None, xr_peakpositions=None, ranks=None, num_plates=None, **kwargs)

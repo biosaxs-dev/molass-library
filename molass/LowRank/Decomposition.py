@@ -124,6 +124,10 @@ class Decomposition(DidYouMeanMixin):
         # Which components may front in the rigorous stage (one bool each; None until decided, see
         # molass.Rigorous.FrontingPolicy, molass-library#350).
         self.fronting_flags = None
+        # What the analyst stated to quick_decomposition(): {name: {'value', 'source'}} (LowRank/Stance.py, DEFAULTS_PRINCIPLES.md)
+        self.stance = {}
+        # Messages of the last check of an upgrade against its source and the stance (LowRank/Stance.py check_upgrade)
+        self.stance_report = []
 
     def copy_with_new_components(self, xr_ccurves, uv_ccurves, **kwargs):
         """
@@ -169,6 +173,7 @@ class Decomposition(DidYouMeanMixin):
         new_decomp.rank2_options = dict(self.rank2_options)
         if self.fronting_flags is not None:
             new_decomp.fronting_flags = list(self.fronting_flags)
+        new_decomp.stance = {k: dict(v) for k, v in self.stance.items()}
 
         return new_decomp
 
