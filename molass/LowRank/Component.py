@@ -370,8 +370,15 @@ class XrComponent(Component):
         from molass.SAXS.VolumeMass import volume_of_correlation, DEFAULT_Q_MAX
         sg = self.get_guinier_object()
         a = self.get_jcurve_array()
-        return volume_of_correlation(a[:, 0], a[:, 1], sg.Rg, sg.Iz,
-                                     q_max=DEFAULT_Q_MAX if q_max is None else q_max, qmax_rg=qmax_rg)
+        vm = volume_of_correlation(a[:, 0], a[:, 1], sg.Rg, sg.Iz,
+                                   q_max=DEFAULT_Q_MAX if q_max is None else q_max, qmax_rg=qmax_rg)
+        if not np.isfinite(vm.mass):
+            import warnings
+            warnings.warn(
+                f"The volume mass of this component is nan ({getattr(vm, 'reason', 'no reason given')}); its Guinier Rg is "
+                f"{float(sg.Rg):.1f} A. The component may be collapsed or too weak: see decomposition.fit_quality() and "
+                "decomposition.bound_report() (molass-library#465).", UserWarning, stacklevel=2)
+        return vm
         
     def plot_guinier(self, axes=None, debug=False):
         """
