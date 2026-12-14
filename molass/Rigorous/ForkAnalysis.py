@@ -61,10 +61,23 @@ class ForkPlan:
         from molass.Rigorous.Score import make_score_impl
         return make_score_impl(self.decomposition, trimmed_ssd=self.info.trimmed, params=self.seed_params, **kwargs)
 
+    @property
+    def estimated_seconds(self):
+        """A rough run time in seconds: ``seconds_per_callback`` of the source run (``RUN_MANIFEST.json``) times
+        ``niter`` times ``num_jobs``; ``None`` when the source recorded no rate (molass-library#468). Not a promise:
+        one job of BH, 20 iterations took about 27 minutes on OAGI_INTERPARTICLE."""
+        rate = ((getattr(self.info, 'manifest', None) or {}).get('seconds_per_callback'))
+        niter = self.kwargs.get('niter')
+        if rate is None or niter is None:
+            return None
+        return float(rate) * int(niter) * max(1, int(self.kwargs.get('num_jobs', 1)))
+
     def __repr__(self):
         n = None if self.seed_params is None else len(self.seed_params)
+        est = self.estimated_seconds
         return (f"ForkPlan({os.path.basename(self.source_folder)!r} -> {os.path.basename(self.new_folder)!r}, "
-                f"{self.source_model}->{self.model}, seed={self.seed!r}, n_params={n})")
+                f"{self.source_model}->{self.model}, seed={self.seed!r}, n_params={n}"
+                + ("" if est is None else f", about {est / 60:.0f} min") + ")")
 
 
 def _check_folders(source_folder, new_folder):
@@ -190,6 +203,11 @@ def plan_fork(source_folder, new_folder, model=None, seed='auto', jobid='best', 
                          f"{target.upper()} (it is the model of the quick decomposition)")
     if match_curves and not changed:
         raise ValueError("match_curves=True matches the curves of another model: it needs model=...")
+    ok = optimize_kwargs or {}
+    if ok.get('num_jobs', 1) > 1 and ok.get('async_', True):
+        raise ValueError("num_jobs > 1 requires async_=False: each round blocks until it completes (and reseeds the next round "
+                         "from its best params) before returning; the whole call then lasts num_jobs rounds "
+                         "(see plan.estimated_seconds). Checked here, before the source is loaded (molass-library#468).")
     if decomp_params is not None:
         if changed or match_curves:
             raise ValueError("decomp_params (other quick-decomposition hints) cannot be combined with a model change: fork twice")
@@ -352,6 +370,16 @@ def fork_analysis(source_folder, new_folder, model=None, seed='auto', jobid='bes
 
     Examples
     --------
+    Restart the same recipe from the quick estimate with one setting changed (``decomp_params={}`` selects "redo the
+    quick decomposition, start from its estimate"; the other keywords go to ``optimize_rigorously``). ``num_jobs > 1``
+    needs ``async_=False`` and then blocks for all rounds: ``plan.estimated_seconds`` (a ``dry_run=True`` plan) gives a
+    rough run time from the source's ``RUN_MANIFEST.json``::
+
+        plan = molass.fork_analysis("Q2/analysis-EGH", "Q2/analysis-EGH-allow", decomp_params={}, fronting="allow",
+                                    num_jobs=10, async_=False, monitor=False, dry_run=True)
+        print(plan, plan.estimated_seconds)     # the recipe's fronting flags change from the source's
+        plan.launch()
+
     ::
 
         import molass

@@ -2134,6 +2134,16 @@ class Decomposition(DidYouMeanMixin):
             (e.g. ``poresize_bounds``, ``N0``, ``include_M3`` for SDM —
             see :func:`molass.SEC.Models.SdmEstimator.estimate_sdm_column_params`).
 
+            For ``EDM`` (an unrecognized name is reported with a did-you-mean hint, molass-library#464):
+            ``fronting`` (``'auto'``, ``'allow'``, ``'forbid'`` or one bool per component),
+            ``tailing_b``, ``refine_per_component``, ``proportions_tolerance`` (share points; the proportions
+            prior is on by default when ``proportions`` was given to ``quick_decomposition()``, which records it
+            as the analyst's stance, ``self.stance``), ``proportions_weight`` / ``proportions_target`` (explicit
+            form of that prior), ``cinj_min``, ``e_bounds``, ``a_bounds``, ``b_bounds``, ``b_max``, ``shared_e``,
+            ``position_anchor_scale``, ``suppress_positive_b_warning``; see
+            :func:`molass.SEC.Models.EdmOptimizer.optimize_edm_xr_decomposition`. The area shares a result
+            actually has are returned by :meth:`get_proportions`; :meth:`bound_report` lists parameters on a bound.
+
         Returns
         -------
         result : Decomposition

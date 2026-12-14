@@ -139,9 +139,17 @@ class AnalysisInfo(AnalysisStatus):
         head = self._result_lines() + [
             f"model: {recipe.get('model')}, ranks: {recipe.get('xr_ranks')}, "
             f"fronting allowed per component: {fronting if fronting is not None else 'not recorded'}",
-            "Accessors (see also info.summary()):",
         ]
+        try:
+            head.append("area shares of the components: " + ", ".join(f"{float(p):.3f}" for p in self.result.get_proportions()))
+            for k, cc in enumerate(self.result.xr_ccurves, start=1):
+                head.append(f"component {k} parameters: " + ", ".join(f"{n}={v:.4g}" for n, v in cc.param_dict().items()))
+        except Exception:
+            pass
+        head.append("Accessors (see also info.summary()):")
         return "\n".join(head + [
+            "Area shares: result.get_proportions()",
+            "Parameters on a bound: info.bound_report()",
             "Elution moments: result.xr_icurve.get_moment().get_meanstd()",
             "Component curves: result.xr_ccurves[k].get_moment().get_meanstd()",
             "Data Rg curve: decomp.get_rg_curve()",

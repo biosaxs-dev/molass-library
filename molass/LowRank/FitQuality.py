@@ -71,6 +71,9 @@ class FitQuality(dict):
       component it replaces (collapsed fits are 0.00-0.03, healthy ones 0.08 and more);
       ``None`` without a source.
     - ``finite``: whether every component curve is finite.
+    - ``stance_report``: the messages of the check of an upgrade against the analyst's stance and its source fit
+      (``decomposition.stance_report``, ``molass.LowRank.Stance.check_upgrade``): a stance the model cannot carry,
+      a collapsed component, the cost of the stance; an empty list when there is nothing to report.
     - ``verdict``: ``'ok'``, ``'poor'`` (the residual is at least ``POOR_RESIDUAL_RATIO`` times
       the source fit's and at least ``POOR_RESIDUAL``; a provisional rule) or ``'failed'``
       (a component curve is collapsed or not finite, molass-library#426).
@@ -87,6 +90,8 @@ class FitQuality(dict):
                          + ", ".join(f"{r:.2f}" for r in self['height_ratios']))
         if not self['finite']:
             parts.append("a component curve is not finite")
+        for note in self.get('stance_report') or ():
+            parts.append(note)
         return f"fit quality: {self['verdict']} ({'; '.join(parts)})"
 
 
@@ -125,7 +130,8 @@ def fit_quality_impl(decomposition):
                       residual_ratio=residual_ratio,
                       height_ratios=height_ratios,
                       finite=finite,
-                      verdict=verdict)
+                      verdict=verdict,
+                      stance_report=list(getattr(decomposition, 'stance_report', None) or []))
 
 
 def warn_if_poor_fit(decomposition, stacklevel=3):
