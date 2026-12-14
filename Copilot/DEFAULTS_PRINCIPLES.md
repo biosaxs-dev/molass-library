@@ -1,6 +1,6 @@
 # Principles for defaults and stances in Molass
 
-**Version 0.1 (2026-12-14)** -- first statement; revised by the cycles below. Source of truth for how defaults are decided. A decision about a default cites a clause (P1-P4); a decision that cannot be derived from them is marked **author decides** and is added to the list at the end.
+**Version 0.2 (2026-12-14)** -- revised after cycle 1 (see the cycle log). Source of truth for how defaults are decided. A decision about a default cites a clause (P1-P4); a decision that cannot be derived from them is marked **author decides** and is added to the list at the end.
 
 Origin: paper-m, Discussion: "The number of components is the analyst's decision in Molass, and this is deliberate" -- the software gives feedback (score, diagnostics, recommendation), "the final choice stays with the analyst". The same holds for the per-component rank. In the library the species `uv_params` are likewise preserved across `upgrade()`.
 
@@ -12,21 +12,24 @@ Origin: paper-m, Discussion: "The number of components is the analyst's decision
 
 **P3 -- Neutral where silent.** Where the analyst has not chosen, the default is the least committal option that the evidence supports: it adds no structure the data do not show, and the software says what it chose (the recorded policy, `summary()`). "Least committal" is not "most flexible": a freedom that the data cannot identify commits the model to an arbitrary value.
 
-**P4 -- Feedback, not verdict.** When a result contradicts a stance or looks unreliable, the software says so and names the options. It does not repair the result by changing the stance, and it does not stay silent.
+**P4 -- Feedback, not verdict.** When a result contradicts a stance or looks unreliable, the software says so and names the options. It does not repair the result by changing the stance, and it does not stay silent. Two cases are named explicitly (v0.2): **(a)** a stance the model cannot carry (a component that vanishes however strongly the stance is asked for) is reported with the component, its stated and its resulting share, and the options (fewer components, another model); this is information about the model, not a reason to change the stance. **(b)** Honoring a stance that costs fit says so, with the size of the cost (e.g. the residual relative to the fit without the stance).
 
 ## Provenance of a setting
 
-Each setting has a source: `analyst` (given explicitly), `recommended` (proposed by the software, not yet confirmed), `default` (nothing was said). P1 and P2 bind strictly to `analyst`; `recommended` and `default` are hints that P3 and P4 govern. (Status: **not implemented**; whether a confirmed recommendation becomes `analyst` is **author decides**.)
+Each setting has a source: `analyst` (given explicitly), `recommended` (proposed by the software, not yet confirmed), `default` (nothing was said). P1 and P2 bind strictly to `analyst`; `recommended` and `default` are hints that P3 and P4 govern.
 
-## What a violation is (v0.1)
+**Required (v0.2):** the library records a stated `proportions`, `num_components` and `xr_peakpositions` on the decomposition with their source, so that `upgrade()` and the rigorous stage can carry them (P2) and report on them (P4). Without the record the library cannot tell a stance from a default; cycle 1 had to inject the stance by hand. An analyst-stated `proportions` turns the proportions prior of `upgrade('edm')` on by default (the weight is **author decides**); a `recommended` or `default` proportions never does. Status: **not implemented** (cycle 2). Whether a confirmed recommendation becomes `analyst` is **author decides**.
 
-* **V-share (P2):** with a stated or accepted `proportions`, an upgraded component whose area share is outside 0.5 to 2 times its stated share ("roughly").
+## What a violation is (v0.2)
+
+* **V-share (P2):** with a stated or accepted `proportions`, an upgraded component whose area share is outside 0.5 to 2 times its stated share ("roughly"). (Cycle 1: an absolute floor of 0.03 would excuse only 2 of 21 remaining cases, so the relative rule stays.)
 * **V-collapse (P2):** a component whose peak height is below 0.2 of the peak height it had before the upgrade.
-* **V-silent (P4):** a V-share or V-collapse, or a large loss of fit caused by honoring a stance, with no warning from the library.
+* **V-silent (P4):** a V-share or V-collapse, or a loss of fit above 1.2 times caused by honoring a stance, with no warning from the library that names it (the "b > 0" warning does not count).
+* **V-unhonorable (P4, new):** a violation that stays at the strongest weight tried (a component that vanished at weight 10): reported as a model limit, not counted against the mechanism, but it must not be silent.
 
 ## Open (author decides)
 
-* The tolerance of "roughly" (0.5 to 2 times is a first guess), and the weight of the prior that realizes it.
+* The weight of the prior that realizes "roughly" (1 repairs 48 of 68 violations at the cost of 12.5 % of the cases above 1.2 x in residual; 10 repairs 53 at 17.7 %), and whether a stance that cannot be carried only warns or also stops.
 * The evidence threshold of `fronting='auto'` (`FRONTING_THRESHOLD`, -0.05).
 * Whether a confirmed recommendation (GUI "OK") becomes a stance.
 
@@ -34,4 +37,4 @@ Each setting has a source: `analyst` (given explicitly), `recommended` (proposed
 
 | cycle | principle version | cases | violations found | change |
 |---|---|---|---|---|
-| 1 | 0.1 | experiment 78 (`molass-researcher/experiments/78_default_principles/`) | (to be filled) | (to be filled) |
+| 1 | 0.1 -> 0.2 | experiment 78: 248 sets with their default shares as the stated stance + OAGI with explicit `[8.0, 0.7, 1.3]`; `upgrade('edm')` as it is and with the prior (weights 1 and 10) | today: V-share 27.4 %, V-collapse 10.9 %, 76 % of the violations silent; with the prior (w1): V-share 8.5 %, V-collapse 3.6 %, 62 % silent, 12.5 % of the cases lose more than 20 % of the fit, nearly all silently; 9 components vanish even at weight 10 | provenance made required; P4 (a) and (b) named; V-unhonorable added; the code is cycle 2 |
