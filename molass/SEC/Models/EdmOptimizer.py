@@ -52,6 +52,34 @@ def _edm_collapsed(curves, x, y, ref_heights=None):
     return _collapsed_arrays([c.get_y(x) for c in curves], y, ref_heights)
 
 
+def resolve_proportions_target(decomposition, kwargs):
+    """The target area shares of the proportions prior, or ``None`` when it is off.
+
+    The prior is on when ``proportions_weight > 0``. The target is ``proportions_target`` (one share per
+    component) if given, else the area shares of the elution curves of ``decomposition`` (the EGH fit that is
+    being upgraded, so the ``proportions`` of ``quick_decomposition`` are kept)."""
+    weight = float(kwargs.get('proportions_weight', 0.0) or 0.0)
+    if weight <= 0.0:
+        return None
+    target = kwargs.get('proportions_target', None)
+    if target is None:
+        target = [float(np.sum(c.get_xy()[1])) for c in decomposition.xr_ccurves]
+    target = np.asarray(target, dtype=float)
+    return target / target.sum()
+
+
+def _proportions_penalty(cy_list, y, target, weight):
+    """``weight * sum(y**2) * sum_k (share_k - target_k)**2``: dimensionless, so ``weight`` 1 means that a share
+    error of 1 costs as much as the whole signal energy. 0 when the prior is off."""
+    if target is None:
+        return 0.0
+    areas = np.array([np.sum(cy) for cy in cy_list])
+    total = areas.sum()
+    if not total > 0:
+        return weight * np.sum(y ** 2) * 2.0
+    return weight * np.sum(y ** 2) * np.sum((areas / total - target) ** 2)
+
+
 def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
     """ Optimize the EDM decomposition.
 
@@ -68,6 +96,15 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
             Scale factor for the soft position constraint that keeps each
             EDM component centroid near its EGH peak frame.  Default 1e-5.
             Increase to enforce tighter position anchoring.
+
+        proportions_weight : float, optional
+            Weight of a soft prior that keeps the area shares of the components near those of the
+            decomposition being upgraded (the ``proportions`` of ``quick_decomposition``). The penalty is
+            ``proportions_weight * sum(y**2) * sum_k (share_k - target_k)**2``. Default 0 (off): the fit then
+            uses the squared residual only, and a weak component can shrink to nothing.
+
+        proportions_target : array-like, optional
+            Target area shares (normalised); default: the area shares of the elution curves of ``decomposition``.
 
         e_bounds : tuple or None, optional
             Lower and upper bounds for the porosity parameter ``e`` (index 4
@@ -155,6 +192,8 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
         [c.x[c.y.argmax()] for c in decomposition.xr_ccurves], dtype=float
     )
     position_anchor_scale = kwargs.get('position_anchor_scale', 1e-5)
+    prop_weight = float(kwargs.get('proportions_weight', 0.0) or 0.0)
+    prop_target = resolve_proportions_target(decomposition, kwargs)
 
     shape = init_params.shape
 
@@ -191,7 +230,8 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
                 if cy_abs_sum > 0:
                     centroid = np.sum(cy * x) / cy_abs_sum
                     position_penalty += (centroid - egh_peak) ** 2
-            return data_error + position_penalty * position_anchor_scale
+            return (data_error + position_penalty * position_anchor_scale
+                    + _proportions_penalty(cy_list, y, prop_target, prop_weight))
 
         bounds_shared = [e_bounds_val] + [(None, None)] * (shape[0] * n_per_comp)
         result_shared = minimize(objective_shared, p0_shared, bounds=bounds_shared, method='L-BFGS-B')
@@ -346,7 +386,8 @@ def optimize_edm_xr_decomposition(decomposition, init_params, **kwargs):
         
         return (data_error + 
                 position_penalty * position_anchor_scale +
-                order_penalty * a_order_penalty_scale)
+                order_penalty * a_order_penalty_scale +
+                _proportions_penalty(cy_list, y, prop_target, prop_weight))
 
     # Single optimization from the analytical starting point.
     # No two-phase, no multi-start — L-BFGS-B from (e=0.5, b=0) follows
@@ -449,6 +490,13 @@ def refine_edm_per_component(edm_ccurves, x, y, **kwargs):
     debug = kwargs.get('debug', False)
     cinj_min = kwargs.get('cinj_min', 0.05)
     position_anchor_scale = kwargs.get('position_anchor_scale', 1e-5)
+    prop_weight = float(kwargs.get('proportions_weight', 0.0) or 0.0)
+    prop_target = None
+    if prop_weight > 0.0:
+        if kwargs.get('proportions_target', None) is None:
+            raise ValueError("proportions_weight > 0 needs proportions_target here (upgrade() sets it from the source decomposition)")
+        prop_target = np.asarray(kwargs['proportions_target'], dtype=float)
+        prop_target = prop_target / prop_target.sum()
 
     # Extract shared column from first component (all share them by construction).
     p0 = edm_ccurves[0].params   # [t0, u, a, b, e, Dz, cinj]
@@ -500,7 +548,7 @@ def refine_edm_per_component(edm_ccurves, x, y, **kwargs):
                 position_penalty += (centroid - egh_peak) ** 2
             else:
                 position_penalty += (x[-1] - egh_peak) ** 2
-        return data_error + position_penalty * position_anchor_scale
+        return data_error + position_penalty * position_anchor_scale + _proportions_penalty(cy_list, y, prop_target, prop_weight)
 
     fronting_flags = kwargs.get('fronting_flags', None)
     abc_bounds = []

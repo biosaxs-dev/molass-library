@@ -48,8 +48,14 @@ class EDM:
             import molass.SEC.Models.UvOptimizer
             reload(molass.SEC.Models.UvOptimizer)
         from molass.SEC.Models.EdmEstimator import estimate_edm_init_params
-        from molass.SEC.Models.EdmOptimizer import optimize_edm_xr_decomposition, refine_edm_per_component
+        from molass.SEC.Models.EdmOptimizer import optimize_edm_xr_decomposition, refine_edm_per_component, resolve_proportions_target
         from molass.SEC.Models.UvOptimizer import optimize_uv_decomposition
+
+        # Soft prior on the area shares of the components (proportions_weight > 0): the target is the shares of the
+        # decomposition being upgraded, used by both XR passes.
+        target = resolve_proportions_target(decomposition, kwargs)
+        if target is not None:
+            kwargs['proportions_target'] = target
 
         # Which components may front, i.e. have b < 0 (molass-library#350). The others get b >= 0 in both
         # passes below and in the rigorous stage (recipe 'fronting'). 'fronting' is accepted as an option of
