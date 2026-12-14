@@ -29,9 +29,13 @@ Each setting has a source: `analyst` (given explicitly), `recommended` (proposed
 
 ## Open (author decides)
 
-* The weight of the prior that realizes "roughly" (1 repairs 48 of 68 violations at the cost of 12.5 % of the cases above 1.2 x in residual; 10 repairs 53 at 17.7 %), and whether a stance that cannot be carried only warns or also stops.
+* The weight of the prior that realizes "roughly" (1 repairs 48 of 68 violations at the cost of 12.5 % of the cases above 1.2 x in residual; 10 repairs 53 at 17.7 %). Under discussion 2026-12-14: state it as a tolerance in share points instead of a bare weight.
 * The evidence threshold of `fronting='auto'` (`FRONTING_THRESHOLD`, -0.05).
-* Whether a confirmed recommendation (GUI "OK") becomes a stance.
+
+## Decided (author, 2026-12-14)
+
+* **A stance that the model cannot carry is warned about, not stopped** (P4 (a)).
+* **An accepted recommendation belongs to the stance** (P1): a value that reaches `quick_decomposition(...)` explicitly, including one copied from a recommendation, is `analyst`. Whether a bare `recommend_decomposition()` (the software decides and applies at once) counts as accepted is **to be confirmed**.
 
 ## Cycle log
 
