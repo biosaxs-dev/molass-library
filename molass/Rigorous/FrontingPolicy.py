@@ -12,8 +12,9 @@
     The policy is one bool per elution component, ``True`` meaning "this component may front":
 
     - EGH rigorous: ``tau`` may be negative only for a flagged component (``tau >= 0`` otherwise);
-    - EDM: ``b`` is free in its range only for a flagged component (``b >= 0`` otherwise), in the quick
-      EDM stage as well as in the rigorous one.
+    - EDM: ``b`` is free in its range only for a flagged component (``b >= 0`` otherwise) in the rigorous stage. The quick EDM
+      estimate (``upgrade('edm')``) frees ``b`` only where the flag is set **and** the quick EGH fit shows fronting: the result carries
+      the flags, the estimate is the more careful of the two (experiments 77, 86, 87 of molass-researcher).
 
     Ways to give it (``mode``):
 

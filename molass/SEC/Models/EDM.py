@@ -75,8 +75,16 @@ class EDM:
         # upgrade('EDM'): 'auto' (default, from the quick EGH fit), 'allow', 'forbid', 'legacy' or one bool
         # per component.
         from molass.Rigorous.FrontingPolicy import resolve_fronting
-        fronting_flags = resolve_fronting(decomposition, kwargs.pop('fronting', None), target_model='edm')
-        kwargs['fronting_flags'] = fronting_flags
+        fronting_mode = kwargs.pop('fronting', None)
+        fronting_flags = resolve_fronting(decomposition, fronting_mode, target_model='edm')
+        # The result carries what the analyst allowed (the rigorous stage and the recipe use it). The estimate frees b only where the
+        # EGH fit also shows fronting: freeing b for the others moved components onto the main peak and was no better on average
+        # (experiments 77, 86, 87). 'legacy' reproduces the estimate of old recipes and is not changed.
+        estimate_flags = fronting_flags
+        if not (isinstance(fronting_mode, str) and fronting_mode.lower() == 'legacy'):
+            evidence = resolve_fronting(decomposition, 'auto', target_model='edm')
+            estimate_flags = [bool(u and e) for u, e in zip(fronting_flags, evidence)]
+        kwargs['fronting_flags'] = estimate_flags
 
         init_params = estimate_edm_init_params(decomposition, **kwargs)
         # Pass 1 (heavy): full shared-column optimisation — finds (t0, u, e, Dz, a, b, cinj).
