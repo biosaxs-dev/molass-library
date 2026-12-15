@@ -65,6 +65,21 @@ def test_check_upgrade_reports_vanished_component_and_cost_once():
     assert "does not carry the stated proportions" in text and "component 2" in text.lower() and "collapsed" in text
 
 
+def test_a_component_that_moved_onto_another_peak_is_reported():
+    x = np.arange(40.0)
+    g = lambda mu, h: h * np.exp(-((x - mu) ** 2) / 8.0)
+    src = _Decomp([g(10, 1.0), g(30, 0.2)])
+    moved = _Decomp([g(10, 1.0), g(11, 0.2)], y=g(10, 1.0) + g(30, 0.2))
+    moved.model = 'edm'
+    stayed = _Decomp([g(10, 1.0), g(29, 0.2)], y=g(10, 1.0) + g(30, 0.2))
+    stayed.model = 'edm'
+    with pytest.warns(UserWarning, match="Component 2 moved in the upgrade: its peak is at frame 11 instead of 30"):
+        S.check_upgrade(src, moved, prior_on=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert S.displaced_components(src, stayed) == []
+
+
 def test_check_upgrade_is_silent_when_the_stance_is_honored():
     src = _Decomp([[0, 4, 0], [0, 1, 0]], stance=S.make_stance(proportions=[4, 1]))
     ok = _Decomp([[0, 4.1, 0], [0, 0.9, 0]], y=[0, 5, 0])

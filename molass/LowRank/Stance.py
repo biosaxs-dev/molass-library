@@ -21,6 +21,35 @@ before the prior costs as much as the misfit of the source fit."""
 SHARE_LOW, SHARE_HIGH = 0.5, 2.0     # "roughly": the result is within 0.5 to 2 times the stated share
 COLLAPSE_RATIO = 0.2                 # a component below this fraction of its source peak height has collapsed
 COST_RATIO = 1.2                     # a residual above this multiple of the source fit's is reported as a cost
+DISPLACEMENT_WIDTHS = 2.0            # a component whose peak moved more than this many widths of its source curve is reported
+"""Chosen in molass-researcher experiment 82 (248 sets): the smallest of 2, 2.5, 3, 3.5 that flags the known fault (OAGI
+component 2, 3.26 widths) and not its repair, with 1.2 % of the healthy upgrades flagged (limit 5 %)."""
+
+
+def _moment_sigma(x, y):
+    y = np.clip(np.asarray(y, dtype=float), 0, None)
+    area = y.sum()
+    if not area > 0:
+        return float('nan')
+    mu = float(np.sum(x * y) / area)
+    return float(np.sqrt(np.sum(y * (x - mu) ** 2) / area))
+
+
+def displaced_components(source, upgraded, widths=DISPLACEMENT_WIDTHS):
+    """``[(k, source peak frame, new peak frame, displacement in widths)]`` of the components whose peak moved more than
+    ``widths`` standard deviations (second moment) of their source curve."""
+    found = []
+    for k, (cs, cu) in enumerate(zip(source.xr_ccurves, upgraded.xr_ccurves)):
+        xs, ys = [np.asarray(v, dtype=float) for v in cs.get_xy()]
+        xu, yu = [np.asarray(v, dtype=float) for v in cu.get_xy()]
+        s = _moment_sigma(xs, ys)
+        if not (s > 0 and np.all(np.isfinite(yu))):
+            continue
+        ps, pu = float(xs[np.argmax(ys)]), float(xu[np.argmax(yu)])
+        d = abs(pu - ps) / s
+        if d > widths:
+            found.append((k, ps, pu, d))
+    return found
 
 
 def make_stance(num_components=None, proportions=None, xr_peakpositions=None, source='analyst'):
@@ -86,6 +115,7 @@ def check_upgrade(source, upgraded, prior_on, stacklevel=4):
 
     * a component outside 0.5-2 times its stated share (analyst ``proportions`` only): a stance the model cannot carry;
     * a component below 0.2 of its source peak height (always): its profile and spectrum are not reliable;
+    * a component whose peak moved more than ``DISPLACEMENT_WIDTHS`` widths of its source curve (always): it may sit on another peak;
     * with the prior on, a residual above 1.2 times that of the source fit: the cost of honoring the stance."""
     msgs = []
     stated = analyst_proportions(source)
@@ -101,6 +131,10 @@ def check_upgrade(source, upgraded, prior_on, stacklevel=4):
         if hs > 0 and hu < COLLAPSE_RATIO * hs:
             msgs.append(f"Component {k + 1} collapsed in the upgrade: its peak height is {hu / hs:.2f} of the source fit's, "
                         "so its scattering profile and spectrum are not reliable.")
+    for k, ps, pu, d in displaced_components(source, upgraded):
+        msgs.append(f"Component {k + 1} moved in the upgrade: its peak is at frame {pu:.0f} instead of {ps:.0f} ({d:.1f} widths of "
+                    "the source curve), so it may sit on another peak. Compare the elution plots; another start estimate "
+                    "(for EDM b <= 0 where the EGH fit shows fronting) or the source decomposition may be better (molass-library#471).")
     if prior_on:
         r0, r1 = relative_xr_residual(source), relative_xr_residual(upgraded)
         if r0 > 0 and r1 > COST_RATIO * r0:
