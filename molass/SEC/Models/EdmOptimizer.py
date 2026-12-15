@@ -557,6 +557,7 @@ def refine_edm_per_component(edm_ccurves, x, y, **kwargs):
         return data_error + position_penalty * position_anchor_scale + _proportions_penalty(cy_list, y, prop_target, prop_weight)
 
     fronting_flags = kwargs.get('fronting_flags', None)
+    b_bounds_kw = kwargs.get('b_bounds', None)
     abc_bounds = []
     for k, cc in enumerate(edm_ccurves):
         b_pass1 = float(cc.params[3])
@@ -572,6 +573,15 @@ def refine_edm_per_component(edm_ccurves, x, y, **kwargs):
             b_lower = b_upper
         if b_lower is not None and _b_max_global is None and _pins_tailing_b(kwargs):
             b_lower, b_upper = 0.0, 0.0
+        elif b_bounds_kw is not None:
+            # an explicit b_bounds holds in this pass as well (pass 1 honored it; this pass let b run away below it, experiment 86)
+            lo, hi = b_bounds_kw[k] if isinstance(b_bounds_kw[0], (tuple, list)) else b_bounds_kw
+            if lo is not None:
+                b_lower = lo if b_lower is None else max(b_lower, lo)
+            if hi is not None:
+                b_upper = hi if b_upper is None else min(b_upper, hi)
+            if b_lower is not None and b_upper is not None and b_upper < b_lower:
+                b_lower = b_upper
         abc_bounds += [
             (0.0, None),          # a (K_SEC >= 0)
             (b_lower, b_upper),   # b (adaptive upper bound, see strategy comment above)
