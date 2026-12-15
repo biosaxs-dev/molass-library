@@ -52,6 +52,8 @@ class GRM:
             New decomposition with ``GrmComponentCurve`` objects.
         """
         debug = kwargs.get('debug', False)
+        from molass.SEC.Models.KnownOptions import warn_unknown_options
+        warn_unknown_options('grm', kwargs)     # a misspelt option is reported, not ignored (molass-library#464)
         match_curves = kwargs.pop('match_curves', False)
 
         if debug:

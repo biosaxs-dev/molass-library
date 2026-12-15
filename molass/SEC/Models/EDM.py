@@ -1,32 +1,14 @@
 """
 SEC.Models.EDM.py
 """
-import difflib
-import warnings
+from molass.SEC.Models.KnownOptions import known_options, warn_unknown_options
 
-KNOWN_OPTIONS = frozenset({
-    # from upgrade() itself
-    'rgcurve', 'model_params', 'match_curves', 'debug',
-    # EDM and its optimizers
-    'fronting', 'fronting_flags', 'tailing_b', 'refine_per_component', 'suppress_positive_b_warning',
-    'proportions_weight', 'proportions_target', 'proportions_tolerance',
-    'position_anchor_scale', 'a_order_penalty_scale', 'e_bounds', 'a_bounds', 'b_bounds', 'b_max', 'cinj_min',
-    'shared_e', 'shared_column', 't0_restarts',
-})
-"""The options ``upgrade('edm', ...)`` understands; any other name is reported (molass-library#464)."""
+KNOWN_OPTIONS = known_options('edm')
+"""The options ``upgrade('edm', ...)`` understands; any other name is reported (molass-library#464, see KnownOptions.py)."""
 
 
 def _warn_unknown_options(kwargs, stacklevel=4):
-    unknown = sorted(set(kwargs) - KNOWN_OPTIONS)
-    if not unknown:
-        return
-    hints = []
-    for name in unknown:
-        close = difflib.get_close_matches(name, sorted(KNOWN_OPTIONS), n=1)
-        hints.append(f"{name!r}" + (f" (did you mean {close[0]!r}?)" if close else ""))
-    warnings.warn("upgrade('edm') received unrecognized options and ignores them: " + ", ".join(hints) +
-                  ". Known options: " + ", ".join(sorted(KNOWN_OPTIONS - {'rgcurve', 'model_params', 'match_curves', 'debug', 'fronting_flags'})) + ".",
-                  UserWarning, stacklevel=stacklevel)
+    warn_unknown_options('edm', kwargs, stacklevel=stacklevel + 1)
 
 
 class EDM:

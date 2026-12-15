@@ -30,6 +30,8 @@ class SDM:
             The optimized decomposition.
         """
         debug = kwargs.get('debug', False)
+        from molass.SEC.Models.KnownOptions import warn_unknown_options
+        warn_unknown_options('sdm', kwargs)     # a misspelt option is reported, not ignored (molass-library#464)
         if debug:
             from importlib import reload
             import molass.SEC.Models.SdmEstimator
