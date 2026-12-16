@@ -972,6 +972,12 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
             # BH already gets from x0 alone. See SolverDE.minimize() / molass-library#259.
             optimizer._de_use_tight_init = True
         optimizer.prepare_for_optimization(init_params)
+        try:
+            # a start outside the bounds is clipped by the optimizer and the run then starts from another model (molass-library#475)
+            from molass.Rigorous.StartBounds import warn_start_outside_bounds
+            warn_start_outside_bounds(init_params, optimizer.real_bounds, model=model, num_components=num_components, stacklevel=3)
+        except Exception:
+            pass
 
         try:
             from molass.Rigorous.RunRegistry import update_run_manifest
