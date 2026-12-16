@@ -2177,7 +2177,10 @@ class Decomposition(DidYouMeanMixin):
             # EDM reports from inside its optimizer (with its proportions prior); the other models report the stance and
             # collapse findings here (molass-library#465)
             from molass.LowRank.Stance import check_upgrade
-            check_upgrade(self, new_decomp, prior_on=False, stacklevel=3)
+            try:
+                check_upgrade(self, new_decomp, prior_on=False, stacklevel=3)
+            except (AttributeError, TypeError, ValueError):
+                pass    # the report is advice; a result it cannot read (a stub, a model without curves) must not fail the upgrade
         warn_if_poor_fit(new_decomp)    # UserWarning when the new fit is poor or failed (molass-library#427)
         return new_decomp
 
