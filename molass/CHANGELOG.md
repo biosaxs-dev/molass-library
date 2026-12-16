@@ -11,7 +11,9 @@ differ; read this first), **Added**, **Fixed**, **Requires**. Issue numbers are 
 Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis")`, or
 `molass.requires("1.4.0")` (raises `ImportError` when older). Versions before 1.2.2: see the GitHub Releases.
 
-## Unreleased
+## 1.4.2 (2026-12-16)
+
+Headline: the EDM upgrade and the rigorous EDM start made reliable (the estimate follows the evidence, the bounds `b_bounds` and `a` hold, the start Rg of rank-2 components), defaults decided from stated principles with a stance record and warnings, and explainers: `describe_objective()`, `explain_component_count()`, `rigorous_bound_report()`.
 
 ### Changed (behavior)
 - **The start vector of a rigorous run takes the apparent Rg (Guinier at rank 1) as the Rg parameter of a component of rank 2** (#472; `molass.Rigorous.SeedRg`, EGH and EDM; `SeedRg.MODE = 'corrected'` restores the old start). The objective compares the optimizer's Rg parameters with the observed (uncorrected) Rg curve, and the Guinier Rg of a rank-2 profile is the Rg after the interparticle correction, up to 4 A higher. On the 11 held-out sets with a recommended rank 2 the start SV rose by a median of 0.44 (one set 2.0 lower, one EDM start from invalid to 76; molass-researcher experiment 92). Components of rank 1 are unchanged; `score()` of a decomposition with rank-2 components shows the new start SV.
@@ -21,14 +23,28 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 - **`upgrade('edm')` turns a soft prior on the area shares on by default when the analyst stated `proportions`** (#461; tolerance `proportions_tolerance=0.03` share points); `quick_decomposition` records `num_components`, `proportions` and `xr_peakpositions` as the analyst's stance.
 - **`optimize_rigorously(num_jobs=N)` reseeds the optimizer in every round: round `r` uses `seed + r`** (#460). Before, every round used `seed`, so a round that did not improve was followed by an exact replay of itself (same start, same seed, deterministic search). Round 0 is unchanged, so a one-job run and the first job of a multi-job run still reproduce the GUI run of the same recipe and seed (#408); later rounds of a `num_jobs > 1` run differ from earlier versions. `seed.txt` of each job says its seed; `recipe.json` keeps `seed`.
 
+- **The one-peak XR-UV mapping warns when the width mapping fits the shapes better than the EGH-moment mapping** (#455): `MappingInfo.width_check` records the half-height spans, both slopes and the shape correlation of both mappings; the mapping itself changes only with `molass.Mapping.SimpleMapper.APPLY_WIDTH_CHECK = True` (default False: the rule failed its criterion in molass-researcher experiment 75).
+- **`adapted_decomp_result` warns with the dropped components and their area proportions** (#458); `Curve.max_i` / `max_x` / `max_y` are computed on first access.
+- **The Rg axis of the elution plot follows the model and the confident points** (#459): upper limit 1.5 x max(model Rg, 95th percentile of the data Rg with score >= 0.5), the old autoscale as fallback; `rg_ylim=` overrides.
+- **`fork_analysis()` checks `num_jobs` / `async_` before anything is made** and the plan has `ForkPlan.estimated_seconds` (#468); `AnalysisInfo.describe()` starts with the result and names shares and parameters (#467).
+
 ### Added
 - **`info.rigorous_bound_report()` and `molass.Rigorous.rigorous_bound_report(optimizer, params)`** (#470, #475): every parameter of the vector of a rigorous run that is on or outside a bound of the optimizer, with its name (`b of component 2`, `Rg of component 1`, `mapping slope`, `Dz`, ...), for the best result and for the start of its job (`report.start`); any model, elution, baselines, Rg, mapping, UV scales and the model's own parameters. Slow (it builds the optimizer). `info.bound_report()` stays the quick report of the bounds the library sets, with what the data remainder wants.
 - **`ssd.explain_component_count()`** (#456): why `recommend_decomposition_options()` gives this number of components: the peaks of the EGH peeling, the spacing / sigma_sum ratio of every neighbouring pair against the merge threshold, which pairs merged, and the tau / sigma of the tallest peak fitted with a free tau (the peeling bounds `tau >= 0`; cytochrome C: -0.72, pair 1.33 kept apart).
 - **`molass.Rigorous.describe_objective()`** (#457): the terms of the rigorous objective with weights, flags (`USE_RGCURVE_DEVIATION`, `EVAL_PEAK_DEVIATION`, ...) and the function that computes each, read from the code that runs; the docstrings of the two Guinier terms say which one is the default.
-- **A warning before the rigorous run names a start outside the optimizer bounds** (#475: `a of component 1 = 110.8 (bounds 0.0001 to 5)`), instead of a silent clip.
+- **A warning before the rigorous run names a start outside the optimizer bounds** (#475: `a of component 1 = 110.8 (bounds 0.0001 to 5)`), instead of a silent clip; only a violation of more than 1 % of the width of the bounds is reported (a start of `tau` = -0.0007 or `a` = 0 is not), and the EGH model's own parameters, which the objective does not use, are left out. On 248 inventory sets about 35-40 % have such a start (mapping intercept, a `c_inj` below its lower bound, a negative UV scale, EDM `t0`; molass-researcher experiment 93); SAMPLE1, 2, 4, 5 and PROTEINS5 have none, SAMPLE3 a `tau` of -0.48 (EGH) and OAGI_INTERPARTICLE a `c_inj` above its upper bound (EDM).
 - **`check_upgrade` warns about a component whose peak moved more than 2.0 widths of its source curve** (#471), about a stance the model cannot carry, a collapsed component and cost; `decomposition.stance_report`, `fit_quality()['stance_report']`; `get_volume_mass()` warns when the mass is nan (#465).
 - **`upgrade('edm')` (and SDM, LKM, GRM) names options it does not know**, with a suggestion (#464).
 - **`MOLASS_FRONTING=auto|allow|forbid`** sets the default fronting mode when none is given (the GUI Quick View has a Fronting choice since molass-gui#34).
+- **`Decomposition.bound_report()`, `AnalysisInfo.bound_report()`** (#462) and a line per finding in `AnalysisInfo.summary()`: the parameters on a bound that the library sets (EGH `tau` / EDM `b` of a component that may not front, with what the data remainder wants; the EDM `c_inj` floor; the edge of the shared `e` range).
+- **`upgrade('edm', proportions_weight=..., proportions_target=...)`** (#461): the soft prior on the area shares, opt-in with an explicit target; `Copilot/DEFAULTS_PRINCIPLES.md` records the principles the defaults follow (stance, carry-through, neutral where silent, feedback not verdict).
+
+### Fixed
+- `compute_scds()` works for a proportions decomposition (#452) and for a narrow component, and returns one value per component (`nan` for a component that is not evaluated; `scd_to_rank(nan)` is rank 1) (#453).
+- `upgrade('edm', b_bounds=...)` holds in the second pass (#473, listed above), the rigorous EDM bound of `a` (#475, listed above).
+
+### Requires
+- `molass_legacy>=1.7.5` (the bound of `a` of the EDM rigorous optimizer, #475). With an older `molass_legacy` everything else works; a start with `a` above 5.0 is then clipped as before, and the new warning before the run names it.
 
 ## 1.4.1 (2026-12-09)
 
