@@ -15,7 +15,8 @@ def make_rigorous_initparams_impl(decomposition, baseparams, debug=False):
     xr_baseparams = baseparams[1]
 
     # Rg parameters
-    rg_params = decomposition.get_rgs()
+    from molass.Rigorous.SeedRg import seed_rg_params
+    rg_params = seed_rg_params(decomposition)
 
     # Mapping parameters
     a, b = decomposition.ssd.get_mapping()
