@@ -1387,6 +1387,20 @@ class SecSaxsData(DidYouMeanMixin):
             opts = restrict_to_confirmed(opts, confirmation)
         return opts
 
+    def explain_component_count(self, egh_overlap_threshold=1.3):
+        """Why ``recommend_decomposition_options()`` gives this number of components (molass-library#456).
+
+        Returns a ``ComponentCountExplanation``: the peaks of the EGH peeling (H, mu, sigma, tau), the spacing / sigma_sum ratio of every neighbouring
+        pair against the merge threshold, which pairs merged, and the tau / sigma of the tallest peak fitted with a free tau (the peeling bounds
+        ``tau >= 0``: a fronting main peak leaves a leading-edge remainder that can count as another peak). ``print()`` shows it.
+
+        Example::
+
+            print(corrected.explain_component_count())
+        """
+        from molass.Decompose.Recommend import explain_component_count as _impl
+        return _impl(self.xr, egh_overlap_threshold=egh_overlap_threshold)
+
     def _get_mapping_peak_frames(self):
         """XR frames of the peaks the XR/UV mapping rests on; empty without UV data or with an implausible mapping."""
         if self.uv is None:

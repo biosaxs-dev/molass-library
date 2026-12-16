@@ -5,6 +5,7 @@ This module is the backend for :meth:`SecSaxsData.recommend_decomposition_option
 Keeping the logic here allows it to grow (multi-channel heuristics, per-sample
 tuning, custom strategies) without cluttering the top-level data object.
 """
+from dataclasses import dataclass
 from typing import NamedTuple
 import numpy as np
 
@@ -151,6 +152,25 @@ def _has_interparticle_effects(xr_data,
 # EGH-peeling-based component counting (replaces detect_peaks)
 # ---------------------------------------------------------------------------
 
+def _cluster_peaks(peak_list, egh_overlap_threshold):
+    """Sort the EGH peaks by position and group the neighbours whose spacing / sigma_sum is below the threshold.
+
+    Returns ``(peak_list, ratios, clusters)``: the sorted peaks ``(H, mu, sigma, tau)``, the ratio of every neighbouring pair and the clusters
+    (lists of indices into the sorted peaks).
+    """
+    peak_list = sorted(peak_list, key=lambda p: p[1])  # sort by mu
+    mus = np.array([p[1] for p in peak_list])
+    sigmas = np.array([p[2] for p in peak_list])
+    ratios = np.diff(mus) / (sigmas[:-1] + sigmas[1:])  # spacing / sigma_sum
+    clusters = [[0]]
+    for i, r in enumerate(ratios):
+        if r < egh_overlap_threshold:
+            clusters[-1].append(i + 1)
+        else:
+            clusters.append([i + 1])
+    return peak_list, ratios, clusters
+
+
 def _count_components_by_egh_peeling(xr_data,
                                       egh_overlap_threshold=_EGH_OVERLAP_THRESHOLD,
                                       with_num_peaks=False):
@@ -175,24 +195,13 @@ def _count_components_by_egh_peeling(xr_data,
     if not peak_list:
         return result(2, None, True)          # fallback: 2-comp proportional
 
-    peak_list = sorted(peak_list, key=lambda p: p[1])  # sort by mu
-
     if len(peak_list) == 1:
         return result(1, np.array([int(round(peak_list[0][1]))]), False)
 
-    mus     = np.array([p[1] for p in peak_list])
-    sigmas  = np.array([p[2] for p in peak_list])
-    heights = np.array([p[0] for p in peak_list])
-
-    ratios = np.diff(mus) / (sigmas[:-1] + sigmas[1:])  # spacing / sigma_sum
-
     # Group consecutive peaks whose spacing/sigma_sum < threshold into one cluster.
-    clusters = [[0]]
-    for i, r in enumerate(ratios):
-        if r < egh_overlap_threshold:
-            clusters[-1].append(i + 1)
-        else:
-            clusters.append([i + 1])
+    peak_list, ratios, clusters = _cluster_peaks(peak_list, egh_overlap_threshold)
+    mus     = np.array([p[1] for p in peak_list])
+    heights = np.array([p[0] for p in peak_list])
 
     # Each cluster → one component at the position of its tallest peak.
     peak_positions = np.array([
@@ -201,6 +210,95 @@ def _count_components_by_egh_peeling(xr_data,
     ])
     is_overlapping = any(len(c) > 1 for c in clusters)
     return result(len(clusters), peak_positions, is_overlapping)
+
+
+FRONTING_TAU_OVER_SIGMA = -0.05      # as molass.Rigorous.FrontingPolicy.FRONTING_THRESHOLD: tau / sigma below this is a fronting peak
+
+
+def _free_egh_fit(x, y, peak):
+    """One EGH fitted around ``peak`` (H, mu, sigma, tau of the peeling) with tau of either sign; returns ``(H, mu, sigma, tau)`` or ``None``."""
+    from scipy.optimize import minimize
+    from molass.SEC.Models.Simple import egh
+    H, mu, sigma, tau = [float(v) for v in peak]
+    w = np.abs(x - mu) <= 3.0 * (sigma + abs(tau)) + 1.0
+    if w.sum() < 8:
+        return None
+    xw, yw = x[w], y[w]
+    scale = float(np.sum(yw ** 2)) or 1.0
+    bounds = [(0.0, 2.0 * H), (mu - 3.0 * sigma, mu + 3.0 * sigma), (sigma / 4.0, 4.0 * sigma), (-4.0 * sigma, 4.0 * sigma)]
+    best = None
+    for tau0 in (tau, -0.5 * sigma):
+        try:
+            res = minimize(lambda p: float(np.sum((egh(xw, *p) - yw) ** 2)) / scale, [H, mu, sigma, tau0], bounds=bounds, method='L-BFGS-B')
+        except Exception:
+            continue
+        if best is None or res.fun < best.fun:
+            best = res
+    return None if best is None else tuple(float(v) for v in best.x)
+
+
+@dataclass
+class ComponentCountExplanation:
+    """Why the EGH peeling gives this number of components (molass-library#456): the peeled peaks, the ratio of every neighbouring pair against the
+    merge threshold, the clusters, and the tau / sigma of the dominant peak when it is fitted with a free tau.
+
+    ``peaks``: one dict per peeled peak, by position: ``H, mu, sigma, tau`` (the peeling bounds ``tau >= 0``). ``pairs``: one dict per neighbouring
+    pair: ``left, right`` (indices into ``peaks``), ``spacing``, ``sigma_sum``, ``ratio`` (spacing / sigma_sum), ``merged`` (ratio below the
+    threshold). ``clusters``: the components, as lists of peak indices. ``dominant``: the tallest peak with its free fit (``free_tau_over_sigma``,
+    ``fronting``), or ``None``.
+    """
+    num_components: int
+    num_peaks: int
+    threshold: float
+    peaks: list
+    pairs: list
+    clusters: list
+    positions: list
+    dominant: dict = None
+
+    def __str__(self):
+        lines = [f"{self.num_peaks} EGH peak(s) found by the peeling (tau >= 0), {self.num_components} component(s) after merging pairs whose "
+                 f"spacing / sigma_sum is below {self.threshold:g}:"]
+        for k, p in enumerate(self.peaks):
+            lines.append(f"  peak {k}: H = {p['H']:.4g}, mu = {p['mu']:.1f}, sigma = {p['sigma']:.1f}, tau = {p['tau']:.1f}")
+        for q in self.pairs:
+            lines.append(f"  pair {q['left']}-{q['right']}: spacing {q['spacing']:.1f} / sigma sum {q['sigma_sum']:.1f} = {q['ratio']:.3f} -> "
+                         + ("merged" if q['merged'] else "kept apart") + (f" (threshold {self.threshold:g})"))
+        lines.append("  components: " + ", ".join("[" + " + ".join(str(i) for i in c) + "]" for c in self.clusters))
+        d = self.dominant
+        if d is not None and d.get('free_tau_over_sigma') is not None:
+            lines.append(f"  the tallest peak (peak {d['index']}) fitted with a free tau: tau / sigma = {d['free_tau_over_sigma']:.2f}"
+                         + (" -> a fronting peak: the peeling cannot give it a negative tau, so a leading-edge remainder may be counted as another peak"
+                            if d['fronting'] else ""))
+        return "\n".join(lines)
+
+    __repr__ = __str__
+
+
+def explain_component_count(xr_data, egh_overlap_threshold=_EGH_OVERLAP_THRESHOLD):
+    """Explain the component count of ``recommend_decomposition_options()`` (molass-library#456).
+
+    Runs the same EGH peeling and cluster-merge as the recommendation and returns a :class:`ComponentCountExplanation`; ``print()`` shows it.
+    """
+    from molass.Peaks.EghPeeler import egh_peel
+    x = xr_data.frame_indices.astype(float)
+    y = xr_data.M.sum(axis=0)
+    peak_list = egh_peel(x, y)
+    if not peak_list:
+        return ComponentCountExplanation(0, 0, egh_overlap_threshold, [], [], [], [])
+    peak_list, ratios, clusters = _cluster_peaks(peak_list, egh_overlap_threshold)
+    peaks = [dict(H=float(p[0]), mu=float(p[1]), sigma=float(p[2]), tau=float(p[3])) for p in peak_list]
+    pairs = [dict(left=i, right=i + 1, spacing=peaks[i + 1]['mu'] - peaks[i]['mu'], sigma_sum=peaks[i]['sigma'] + peaks[i + 1]['sigma'],
+                  ratio=float(r), merged=bool(r < egh_overlap_threshold)) for i, r in enumerate(ratios)]
+    heights = [p['H'] for p in peaks]
+    positions = [int(round(peaks[max(c, key=lambda i: heights[i])]['mu'])) for c in clusters]
+    k = int(np.argmax(heights))
+    dominant = dict(index=k, free_tau_over_sigma=None, fronting=False)
+    free = _free_egh_fit(x, y, peak_list[k])
+    if free is not None and free[2] > 0:
+        dominant.update(free_fit=dict(H=free[0], mu=free[1], sigma=free[2], tau=free[3]), free_tau_over_sigma=free[3] / free[2],
+                        fronting=bool(free[3] / free[2] < FRONTING_TAU_OVER_SIGMA))
+    return ComponentCountExplanation(len(clusters), len(peak_list), egh_overlap_threshold, peaks, pairs, clusters, positions, dominant)
 
 
 class RecommendedOptions(dict):
