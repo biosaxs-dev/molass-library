@@ -251,7 +251,9 @@ class AnalysisStatus:
                             f"objective value (fv {fv:.4f}): converged, or stuck if the other warnings apply")
         if self.n_iterations > 0 and self.n_nonfinite / self.n_iterations >= nonfinite_fraction:
             findings.append(f"{self.n_nonfinite} of {self.n_iterations} iterations were rejected as "
-                            f"non-finite ({100 * self.n_nonfinite / self.n_iterations:.0f} %)")
+                            f"non-finite ({100 * self.n_nonfinite / self.n_iterations:.0f} %); the console lines "
+                            "'DLASCL parameter number N had an illegal value' come from such evaluations and do not "
+                            "change a result")
         if str(self.recipe.get('model', '')).lower() in ('egh', 'edm') and 'fronting' not in self.recipe:
             findings.append("the recipe has no 'fronting' key: the run started before the fronting policy "
                             "(molass-library#350) and used the former bounds (EGH tau >= 0, EDM b free)")
@@ -355,6 +357,8 @@ def analysis_status(analysis_folder):
     AnalysisStatus
         With ``fv``, ``sv``, ``jobs``, ``n_nonfinite``, ``stalled_jobs``, ``is_active``, ``recipe``,
         ``manifest``, ``best_params`` and ``diagnose()``. ``print(status)`` summarizes it.
+        ``jobs`` and ``n_jobs`` say which jobs exist and how far each got: use them to count finished jobs, never
+        count the blocks of ``callback.txt`` yourself (molass-library#484).
 
     Examples
     --------

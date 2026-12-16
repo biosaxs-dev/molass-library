@@ -63,6 +63,10 @@ Use this magic phrase to initialize both technical context and behavioral rules:
     **Active fix plan**: [`Copilot/refactor/PLAN_subprocess_parity.md`](refactor/PLAN_subprocess_parity.md) (molass-library#206)  
     **All refactor docs**: [`Copilot/refactor/`](refactor/)
 
+14. **Advisory hooks never fail the operation (molass-library#481):** a hook that only advises (a warning, a report, a check run after the work, such as `check_upgrade`) must not be able to make the operation fail; a result it cannot read is skipped. Lock this with a test that calls the operation with a hook that raises or with a stub result.
+
+15. **Releases (molass-library#479, #480):** follow [`Copilot/RELEASE.md`](RELEASE.md): order legacy, library, gui; the release test set; the author's go-ahead before a PyPI upload.
+
 ---
 
 ## Notes

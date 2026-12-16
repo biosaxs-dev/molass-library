@@ -97,3 +97,20 @@ def test_upgrade_is_quiet_unless_debug(monkeypatch, capsys):
     assert capsys.readouterr().out == ""
     Decomposition.upgrade(SimpleNamespace(), "GRM", debug=True)
     assert "get_peak_boundaries" in capsys.readouterr().out
+
+
+def test_a_failing_stance_report_does_not_fail_the_upgrade(monkeypatch):
+    # molass-library#481: a report only advises, it must not fail the operation it reports on
+    from molass.LowRank.Decomposition import Decomposition
+    import molass.SEC.ModelFactory as factory
+    import molass.LowRank.Stance as stance
+
+    class Model:
+        def optimize_decomposition(self, decomposition, **kwargs):
+            return "upgraded"
+    monkeypatch.setattr(factory, "create_model", lambda model, debug=False: Model())
+
+    def broken(*args, **kwargs):
+        raise ValueError("cannot read this result")
+    monkeypatch.setattr(stance, "check_upgrade", broken)
+    assert Decomposition.upgrade(SimpleNamespace(), "GRM") == "upgraded"
