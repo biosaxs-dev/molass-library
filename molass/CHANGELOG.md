@@ -14,7 +14,18 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 ## Unreleased
 
 ### Changed (behavior)
+- **`upgrade('edm')`: the estimate frees `b` only where fronting is allowed *and* the quick EGH fit shows it; the result carries the analyst's `fronting_flags`** (#474). Freeing `b` for every component in the estimate (`fronting='allow'`, `MOLASS_FRONTING=allow`, a recipe with all components true) was not better on average (molass-researcher experiments 77, 86) and displaced a component onto the main peak in one case (OAGI_INTERPARTICLE ranks [2, 1]). The flags still govern the rigorous bounds, the recipe and the GUI header. `'auto'`, `'forbid'` and `'legacy'` give the same result as before.
+- **`upgrade('edm', b_bounds=...)` holds the bound in the second pass too** (#473): `refine_edm_per_component` ignored it (`b` down to -5000 with `(-3, 0)` in 22 % of 248 sets).
+- **The EDM bound of `a` of the rigorous optimizer follows the start** (#475; needs molass-legacy with `EdmParams` `abeb88bc` or later): the cap 5.0 clipped a start with a larger `a` (OAGI_INTERPARTICLE: 110 and 163), every basin-hopping job began from SV 48 and the run never improved on its start (17 % of 248 sets have an `a` above 5.0 after the upgrade).
+- **`upgrade('edm')` turns a soft prior on the area shares on by default when the analyst stated `proportions`** (#461; tolerance `proportions_tolerance=0.03` share points); `quick_decomposition` records `num_components`, `proportions` and `xr_peakpositions` as the analyst's stance.
 - **`optimize_rigorously(num_jobs=N)` reseeds the optimizer in every round: round `r` uses `seed + r`** (#460). Before, every round used `seed`, so a round that did not improve was followed by an exact replay of itself (same start, same seed, deterministic search). Round 0 is unchanged, so a one-job run and the first job of a multi-job run still reproduce the GUI run of the same recipe and seed (#408); later rounds of a `num_jobs > 1` run differ from earlier versions. `seed.txt` of each job says its seed; `recipe.json` keeps `seed`.
+
+### Added
+- **`molass.Rigorous.describe_objective()`** (#457): the terms of the rigorous objective with weights, flags (`USE_RGCURVE_DEVIATION`, `EVAL_PEAK_DEVIATION`, ...) and the function that computes each, read from the code that runs; the docstrings of the two Guinier terms say which one is the default.
+- **A warning before the rigorous run names a start outside the optimizer bounds** (#475: `a of component 1 = 110.8 (bounds 0.0001 to 5)`), instead of a silent clip.
+- **`check_upgrade` warns about a component whose peak moved more than 2.0 widths of its source curve** (#471), about a stance the model cannot carry, a collapsed component and cost; `decomposition.stance_report`, `fit_quality()['stance_report']`; `get_volume_mass()` warns when the mass is nan (#465).
+- **`upgrade('edm')` (and SDM, LKM, GRM) names options it does not know**, with a suggestion (#464).
+- **`MOLASS_FRONTING=auto|allow|forbid`** sets the default fronting mode when none is given (the GUI Quick View has a Fronting choice since molass-gui#34).
 
 ## 1.4.1 (2026-12-09)
 

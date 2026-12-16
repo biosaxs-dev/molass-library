@@ -149,6 +149,11 @@ class GuinierDeviation:
         return True
 
     def compute_deviation(self, P, Cxr, rg_params, valid_components=None, return_details=False, debug=False):
+        """The Guinier deviation by a straight-line fit of each P column and the distance of its Rg to the model's.
+
+        **Not the default**: the objective uses :meth:`compute_rgcurve_deviation` unless
+        ``molass_legacy.Optimizer.BasicOptimizer.USE_RGCURVE_DEVIATION`` is False (see ``molass.Rigorous.describe_objective()``).
+        """
         if valid_components is None:
             valid_components = np.ones(len(rg_params), dtype=bool)
         dev1 = 0
@@ -227,6 +232,9 @@ class GuinierDeviation:
             return ret_val
 
     def compute_rgcurve_deviation(self, Cxr, rg_params, adjust=0, debug=False):
+        """The Guinier deviation of the objective (**the default**, ``USE_RGCURVE_DEVIATION = True``): the per-frame Guinier Rg of the data against
+        the Rg curve of the model, i.e. the components' Rg parameters weighted by their elution curves. The P columns are not fitted here.
+        """
         from molass.Guinier.RgCurveUtils import get_reconstructed_curve
 
         rrgv = get_reconstructed_curve(self.valid_size, self.valid_bools, Cxr, rg_params)
