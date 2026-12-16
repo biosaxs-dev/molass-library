@@ -149,7 +149,7 @@ class AnalysisInfo(AnalysisStatus):
         head.append("Accessors (see also info.summary()):")
         return "\n".join(head + [
             "Area shares: result.get_proportions()",
-            "Parameters on a bound: info.bound_report()",
+            "Parameters on a bound: info.bound_report()  (the optimizer's own bounds, every parameter, slow: info.rigorous_bound_report())",
             "Elution moments: result.xr_icurve.get_moment().get_meanstd()",
             "Component curves: result.xr_ccurves[k].get_moment().get_meanstd()",
             "Data Rg curve: decomp.get_rg_curve()",
@@ -168,6 +168,38 @@ class AnalysisInfo(AnalysisStatus):
         from molass.LowRank.BoundReport import bound_report
         flags = (self.recipe or {}).get('fronting')
         return bound_report(self.result, fronting_flags=flags)
+
+    def rigorous_bound_report(self, start=True):
+        """The parameters on or outside a bound of the **optimizer** (every parameter, with names), for the best result and the start of its job (molass-library#470, #475).
+
+        Slow: it builds the optimizer of the run (the setup of a run, a minute or more). The bounds are those the run used: the optimizer is prepared
+        at the ``init_params.txt`` of the job. Returns a :class:`~molass.Rigorous.RigorousBounds.RigorousBoundReport` of the result, its ``.start``
+        the report of the start (``start=False`` skips it), or ``None`` without a result. See also :meth:`bound_report` (the bounds the library sets,
+        quick, with what the data remainder wants).
+        """
+        if self.result is None:
+            return None
+        import numpy as np
+        from molass.Rigorous.RigorousBounds import rigorous_bound_report
+        recipe = self.recipe or {}
+        model = recipe.get('model')
+        score = self.decomp.score(trimmed_ssd=self.trimmed, function_code=recipe.get('function_code'))
+        optimizer = score.optimizer
+        init_file = os.path.join(self.analysis_folder, 'optimized', 'jobs', str(self.jobid), 'init_params.txt')
+        x_start = None
+        if os.path.exists(init_file):
+            x_start = np.atleast_1d(np.loadtxt(init_file))
+            if len(x_start) == len(optimizer.init_params):
+                optimizer.prepare_for_optimization(x_start)
+            else:
+                x_start = None
+        best = getattr(self.result, '_rigorous_params', None)
+        if best is None:
+            return None
+        report = rigorous_bound_report(optimizer, best, model=model, label=f"result of job {self.jobid}")
+        if start and x_start is not None:
+            report.start = rigorous_bound_report(optimizer, x_start, model=model, label=f"start of job {self.jobid}")
+        return report
 
     def _result_lines(self):
         if self.result is None:

@@ -20,6 +20,7 @@ from .AnalysisFolder import load_analysis, AnalysisInfo
 from .AnalysisStatus import analysis_status, AnalysisStatus
 from .RigorousImplement import build_pipeline_recipe
 from .ObjectiveDescription import describe_objective, ObjectiveDescription
+from .RigorousBounds import rigorous_bound_report, RigorousBoundReport
 from .ComparePaths import (
     compare_optimization_paths,
     ComparisonResult,
