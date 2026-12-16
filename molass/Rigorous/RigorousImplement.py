@@ -975,7 +975,7 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
         try:
             # a start outside the bounds is clipped by the optimizer and the run then starts from another model (molass-library#475)
             from molass.Rigorous.StartBounds import warn_start_outside_bounds
-            warn_start_outside_bounds(init_params, optimizer.real_bounds, model=model, num_components=num_components, stacklevel=3)
+            warn_start_outside_bounds(init_params, optimizer.real_bounds, model=model, num_components=num_components, stacklevel=3, optimizer=optimizer)
         except Exception:
             pass
 

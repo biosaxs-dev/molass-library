@@ -30,11 +30,38 @@ def _name(i, model, num_components):
     return f"parameter #{i}"
 
 
-def warn_start_outside_bounds(params, bounds, model=None, num_components=None, stacklevel=2):
-    """Warn when the start is outside the bounds; returns the list of the offending parameters (empty: nothing was said)."""
-    found = start_outside_bounds(params, bounds)
+MATERIAL = 0.01     # a start outside a bound by less than this fraction of the width of the bounds is not worth a warning (experiment 93: tau -0.0007, a = 0)
+
+
+def _material(found):
+    out = []
+    for i, v, lo, hi in found:
+        width = hi - lo
+        dist = lo - v if v < lo else v - hi
+        if not np.isfinite(width) or width <= 0 or dist > MATERIAL * width:
+            out.append((i, v, lo, hi))
+    return out
+
+
+def warn_start_outside_bounds(params, bounds, model=None, num_components=None, stacklevel=2, optimizer=None):
+    """Warn when the start is outside the bounds by more than ``MATERIAL`` of their width; returns the list of the offending parameters (empty: nothing was said).
+
+    With ``optimizer`` the parameters are named from its layout (``Rg of component 1``, ``mapping intercept``, ...). The EGH model's own parameters
+    (``Npc, rp, tI, t0, P, m``) are not used by the objective and are left out.
+    """
+    found = _material(start_outside_bounds(params, bounds))
+    names = None
+    if optimizer is not None and found:
+        try:
+            from molass.Rigorous.RigorousBounds import parameter_names
+            names = parameter_names(optimizer, params, model=model)
+            if str(model).lower() == 'egh':
+                found = [f for f in found if names[f[0]]['group'] != 'model_params']
+        except Exception:
+            names = None
     if found:
-        shown = ", ".join(f"{_name(i, model, num_components or 0)} = {v:.4g} (bounds {lo:.4g} to {hi:.4g})" for i, v, lo, hi in found[:6])
+        label = (lambda i: names[i]['name']) if names is not None else (lambda i: _name(i, model, num_components or 0))
+        shown = ", ".join(f"{label(i)} = {v:.4g} (bounds {lo:.4g} to {hi:.4g})" for i, v, lo, hi in found[:6])
         more = f" and {len(found) - 6} more" if len(found) > 6 else ""
         warnings.warn(
             f"The start of the rigorous optimization is outside the bounds of the optimizer: {shown}{more}. The optimizer clips such a start into "
