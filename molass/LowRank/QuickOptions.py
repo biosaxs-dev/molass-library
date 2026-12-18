@@ -93,6 +93,12 @@ QUICK_OPTIONS = [
         Maximum allowed ratio ``|tau| / sigma`` for positioned decomposition.
         Default 0.6.
     """),
+    Option("refine_tau", "bool, optional", """
+        Default decomposition only: after the joint EGH fit, restart it with the tau of each component set to fronting and tailing
+        values and keep the best result, so that a fronting component is not left with a tail (molass-library#486). The calibrated
+        default is False (the single fit from the peeled start, whose tau is at least 0): use True when fronting is allowed
+        (OAGI_INTERPARTICLE component 2: tau / sigma +0.20 without, -0.6 with; the bundled samples change by a lower residual).
+    """),
     Option("max_sigma", "float, optional", """
         Maximum allowed Gaussian width (sigma) for positioned decomposition.
         Default 80.

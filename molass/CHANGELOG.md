@@ -11,6 +11,11 @@ differ; read this first), **Added**, **Fixed**, **Requires**. Issue numbers are 
 Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis")`, or
 `molass.requires("1.4.0")` (raises `ImportError` when older). Versions before 1.2.2: see the GitHub Releases.
 
+## Unreleased
+
+### Added
+- **`quick_decomposition(refine_tau=True)`** (#486): after the joint EGH fit of the default decomposition, the fit is restarted with the tau of each component set to fronting and tailing values and the best result is kept (never a worse objective). The sequential peel bounds tau at `tau >= 0` and the single Nelder-Mead run that follows stays near its start, so a fronting component could end with a tail: OAGI_INTERPARTICLE component 2 has tau / sigma +0.20 without and -0.60 with the refinement (least squares on the curve: -0.97; the `tau_limit` penalty of 0.6 stops it there), and the squared residual falls from 8.7e-3 to 6.2e-3. The default is **False**: on the bundled samples the refinement lowers the residual (SAMPLE1 -26 %, SAMPLE2 -3 %, SAMPLE3 -41 %, SAMPLE5 -6 %) but changes the components (SAMPLE3: the third apex moves from frame 202 to 228), which the calibrated rules (`recommend_decomposition`, ratio bounds) were not checked against. molass-gui asks for it when its Fronting choice is Allow all.
+
 ## 1.4.2 (2026-12-16)
 
 Headline: the EDM upgrade and the rigorous EDM start made reliable (the estimate follows the evidence, the bounds `b_bounds` and `a` hold, the start Rg of rank-2 components), defaults decided from stated principles with a stance record and warnings, and explainers: `describe_objective()`, `explain_component_count()`, `rigorous_bound_report()`.

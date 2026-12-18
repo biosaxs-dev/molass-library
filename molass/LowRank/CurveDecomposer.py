@@ -63,6 +63,36 @@ class CurveDecomposer:
     def __init__(self):
         pass
 
+# tau / sigma values tried as restarts of the joint fit: fronting (negative) and tailing (positive)
+TAU_RESTARTS = (-0.8, -0.4, 0.4)
+
+
+def refine_tau_starts(fit_objective, result, bounds, shape):
+    """Polish the joint EGH fit from restarts that differ in the tau of one component (molass-library#486).
+
+    The sequential peel bounds tau at ``tau >= 0`` and the single Nelder-Mead run that follows stays near its start, so a fronting
+    component can end up with a tail (OAGI_INTERPARTICLE component 2: tau / sigma +0.20 against -0.97 by least squares). Here the
+    result is restarted with the tau of each component in turn set to ``TAU_RESTARTS`` times its sigma, and the run with the lowest
+    value of the same objective is kept (the result itself is a candidate, so the objective never gets worse).
+    """
+    best = result
+    m, n = shape
+    base = np.asarray(result.x, dtype=float).reshape(shape)
+    for k in range(m):
+        for ratio in TAU_RESTARTS:
+            start = base.copy()
+            start[k, 3] = ratio * start[k, 2]
+            lo, hi = bounds[4 * k + 3]
+            if (lo is not None and start[k, 3] < lo) or (hi is not None and start[k, 3] > hi):
+                continue
+            try:
+                trial = minimize(fit_objective, start.flatten(), method='Nelder-Mead', bounds=bounds)
+            except Exception:
+                continue
+            if np.isfinite(trial.fun) and trial.fun < best.fun - 1e-9:
+                best = trial
+    return best
+
 def decompose_icurve_impl(icurve, num_components, **kwargs):
     """
     Decompose a curve into component curves.
@@ -104,6 +134,9 @@ def decompose_icurve_impl(icurve, num_components, **kwargs):
                 Random seed for parameter randomization. Default is None.
             - global_opt: bool
                 If True, use global optimization (basinhopping) for fitting. Default is False.
+            - refine_tau: bool
+                If True, restart the joint fit with the tau of each component set to fronting and tailing values
+                and keep the best (molass-library#486). Default False (the single run from the peeled start, as calibrated).
     Returns
     -------
     ret_curves : list of ComponentCurve
@@ -284,6 +317,8 @@ def decompose_icurve_impl(icurve, num_components, **kwargs):
                 res = basinhopping(fit_objective, init_params, minimizer_kwargs=minimizer_kwargs)
             else:
                 res = minimize(fit_objective, init_params, method='Nelder-Mead', bounds=bounds)
+                if kwargs.get('refine_tau', False) and not np.any(np.isnan(res.x)):
+                    res = refine_tau_starts(fit_objective, res, bounds, shape)
             opt_params = res.x.reshape(shape)
         else:
             opt_params = peak_list
