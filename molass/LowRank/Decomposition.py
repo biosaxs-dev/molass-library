@@ -319,6 +319,23 @@ class Decomposition(DidYouMeanMixin):
                              score=None if obj.score is None else float(obj.score), low_score=bool(obj.low_score)))
         return info
 
+    def diagnostics(self, run=False):
+        """The reports that apply to this decomposition now, with the call to make and the status of each; ``run=True`` shows their headlines side by side (molass-library#491).
+
+        Use when: you do not know which of the second-direction, recommended-ranks, rank-2 and ranks-hint reports answers your question or applies now, or you want to know whether they agree.
+
+        Returns a :class:`~molass.Diagnostics.DiagnosticsMenu` (``print()`` shows it). Each line is a report with its call filled in for this decomposition (for example
+        ``decomp.second_direction_report(frames=decomp.get_component_windows()[0])``), what it tells, a cost note and a status (``applicable``, ``not applicable (reason)`` or
+        ``already computed (cached)``). With ``run=True`` the applicable reports run (tens of seconds for several components), their headlines are listed per component and the
+        **disagreements** (for example a ranks hint of 2 against the verdict ``not_c2``) are named. The decomposition is not changed. The reports of the data are in ``decomp.ssd.diagnostics()``.
+
+        See also
+        --------
+        second_direction_report, recommend_ranks, rank2_report, get_rg_info : the reports of the menu.
+        molass.Diagnostics.register : add a report to the menu.
+        """
+        from molass.Diagnostics import diagnostics
+        return diagnostics(self, run=run)
     def check_sec_order(self, rgcurve=None, tolerance=2.0, compute_rg_curve=False):
         """Check whether the component Rgs are SEC-conformant.
 

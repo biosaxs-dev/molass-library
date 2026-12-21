@@ -631,6 +631,20 @@
    ]
   },
   {
+   "name": "SecSaxsData.diagnostics",
+   "module": "molass.DataObjects.SecSaxsData",
+   "kind": "function",
+   "signature": "run=False",
+   "summary": "The reports that apply to these data now (ranks hint, component count, peak truncation, error scale), with the call to make; ``run=True`` shows their headlines ...",
+   "use_when": "you do not know which check of the data (ranks hint, component count, peak cut by the boundary, stated error) to make, or you want all of them at once.",
+   "see_also": [
+    "molass.Diagnostics.register"
+   ],
+   "issues": [
+    491
+   ]
+  },
+  {
    "name": "SecSaxsData.explain_component_count",
    "module": "molass.DataObjects.SecSaxsData",
    "kind": "function",
@@ -1973,6 +1987,20 @@
    ],
    "issues": [
     488
+   ]
+  },
+  {
+   "name": "Decomposition.diagnostics",
+   "module": "molass.LowRank.Decomposition",
+   "kind": "function",
+   "signature": "run=False",
+   "summary": "The reports that apply to this decomposition now, with the call to make and the status of each; ``run=True`` shows their headlines side by side (molass-library#491).",
+   "use_when": "you do not know which of the second-direction, recommended-ranks, rank-2 and ranks-hint reports answers your question or applies now, or you want to know whether they agree.",
+   "see_also": [
+    "molass.Diagnostics.register"
+   ],
+   "issues": [
+    491
    ]
   },
   {
@@ -3791,6 +3819,76 @@
    "signature": "ssd, num_components, proportions, debug=False, allow_negative_peaks=False, num_plates=None",
    "summary": "Decompose proportionally on the UV icurve first, then derive XR component curves by mapping the fitted UV shape onto the XR frame axis and refitting only the heights.",
    "use_when": "",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "Headline",
+   "module": "molass.Diagnostics",
+   "kind": "class",
+   "signature": "",
+   "summary": "One line of what a diagnostic found: ``component`` is the 0-based component or ``None`` for the whole object, ``supports_rank2`` is True / False when the report speaks ...",
+   "use_when": "the ``run`` function of a report you register returns its headlines.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "Diagnostic",
+   "module": "molass.Diagnostics",
+   "kind": "class",
+   "signature": "",
+   "summary": "One report of the menu.",
+   "use_when": "you add a report to the diagnostics menu with ``register``.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "register",
+   "module": "molass.Diagnostics",
+   "kind": "function",
+   "signature": "diagnostic",
+   "summary": "Add a report to the menu (a new entry of the same ``name`` and ``target`` replaces the old one), and return it.",
+   "use_when": "you add a report and want it to appear in ``decomp.diagnostics()`` / ``ssd.diagnostics()`` (and in the disagreement check) without other changes.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "unregister",
+   "module": "molass.Diagnostics",
+   "kind": "function",
+   "signature": "name, target",
+   "summary": "Remove a report from the menu (for tests and for replacing a built-in one).",
+   "use_when": "you replace a built-in report of the menu or clean up after a test.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "registered",
+   "module": "molass.Diagnostics",
+   "kind": "function",
+   "signature": "target",
+   "summary": "The entries of ``target`` (``'decomposition'`` or ``'ssd'``) in registration order.",
+   "use_when": "you want to see which reports the menu of a Decomposition or a SecSaxsData is made of.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "DiagnosticsMenu",
+   "module": "molass.Diagnostics",
+   "kind": "class",
+   "signature": "",
+   "summary": "The result of :func:`diagnostics`: ``rows`` (one dict per report: ``name``, ``status``, ``reason``, ``calls``, ``summary``, ``cost``), ``headlines`` (``{name: ...",
+   "use_when": "you want to read the result of ``diagnostics()`` (rows, headlines, disagreements) in code.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "diagnostics",
+   "module": "molass.Diagnostics",
+   "kind": "function",
+   "signature": "obj, run=False",
+   "summary": "The menu of the reports that apply to ``obj`` (a ``Decomposition`` or a ``SecSaxsData``) now; see the module docstring.",
+   "use_when": "you do not know which of the several reports (second direction, recommended ranks, rank-2 report, ranks hint, ...) answers your question or applies now, and whether they agree.",
    "see_also": [],
    "issues": []
   },

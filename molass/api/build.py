@@ -21,7 +21,7 @@ MARKDOWN_PATH = os.path.join(PACKAGE_DIR, "API_INDEX.md")
 BASELINE_PATH = os.path.join(os.path.dirname(PACKAGE_DIR), "tests", "generic", "005_api", "api_index_baseline.json")
 
 # subpackages of the public API that are indexed (plus the functions of ``molass/__init__.py``)
-PUBLIC_AREAS = ("DataObjects", "LowRank", "Decompose", "Guinier", "SAXS", "Testing", "Rigorous")
+PUBLIC_AREAS = ("DataObjects", "LowRank", "Decompose", "Diagnostics", "Guinier", "SAXS", "Testing", "Rigorous")
 
 SUMMARY_MAX = 170
 _USE_WHEN = re.compile(r"^\s*Use when:\s*(.*\S)\s*$")

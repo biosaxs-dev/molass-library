@@ -1407,6 +1407,21 @@ class SecSaxsData(DidYouMeanMixin):
         from molass.Decompose.Recommend import low_q_suppression_ratio as _impl
         return _impl(self.xr)
 
+    def diagnostics(self, run=False):
+        """The reports that apply to these data now (ranks hint, component count, peak truncation, error scale), with the call to make; ``run=True`` shows their headlines (molass-library#491).
+
+        Use when: you do not know which check of the data (ranks hint, component count, peak cut by the boundary, stated error) to make, or you want all of them at once.
+
+        Returns a :class:`~molass.Diagnostics.DiagnosticsMenu` (``print()`` shows it); the data are not changed. For a decomposition see :meth:`Decomposition.diagnostics`.
+
+        See also
+        --------
+        recommend_decomposition_options, explain_component_count : reports of the menu.
+        molass.Diagnostics.register : add a report to the menu.
+        """
+        from molass.Diagnostics import diagnostics
+        return diagnostics(self, run=run)
+
     def explain_component_count(self, egh_overlap_threshold=1.3):
         """Why ``recommend_decomposition_options()`` gives this number of components (molass-library#456).
 

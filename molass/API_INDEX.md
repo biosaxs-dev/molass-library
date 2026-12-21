@@ -1,6 +1,6 @@
 # molass API index (generated)
 
-Generated from the docstrings (`Use when:` lines) by `python -m molass.api.build`: do not edit. 32 of 943 documented public names have a `Use when:` line and are listed here; search all of them with `molass.api.find("what you want to do")` or `python -m molass.api "what you want to do"`.
+Generated from the docstrings (`Use when:` lines) by `python -m molass.api.build`: do not edit. 41 of 952 documented public names have a `Use when:` line and are listed here; search all of them with `molass.api.find("what you want to do")` or `python -m molass.api "what you want to do"`.
 
 ## molass
 
@@ -12,8 +12,19 @@ Generated from the docstrings (`Use when:` lines) by `python -m molass.api.build
 
 - **you need the number of components, the peak positions and a ranks hint (rank 2 for an interparticle effect) before ``quick_decomposition``.**: `SecSaxsData.recommend_decomposition_options(egh_overlap_threshold=1.3, confirm_with_uv=False, uv_tolerance=10)` in `molass.DataObjects.SecSaxsData`. Recommend keyword arguments for ``quick_decomposition()`` by detecting peaks. See also: recommend_decomposition, get_confirmed_peaks, low_q_suppression_ratio, Decomposition.recommend_ranks.
 - **you need the evidence (the low-q suppression ratio) behind the rank-2 hint of the recommended options.** (#488): `SecSaxsData.low_q_suppression_ratio()` in `molass.DataObjects.SecSaxsData`. The low-q ratio behind the ``ranks`` hint of :meth:`recommend_decomposition_options` (#488). See also: recommend_decomposition_options.
+- **you do not know which check of the data (ranks hint, component count, peak cut by the boundary, stated error) to make, or you want all of them at once.** (#491): `SecSaxsData.diagnostics(run=False)` in `molass.DataObjects.SecSaxsData`. The reports that apply to these data now (ranks hint, component count, peak truncation, error scale), with the call to make; ``run=True`` shows their headlines ... See also: molass.Diagnostics.register.
 - **you want to know why the recommended number of components is what it is (the EGH peaks and the merge rule).** (#456): `SecSaxsData.explain_component_count(egh_overlap_threshold=1.3)` in `molass.DataObjects.SecSaxsData`. Why ``recommend_decomposition_options()`` gives this number of components (molass-library#456).
 - **you want to decompose trimmed and corrected SEC-SAXS data into components (elution curves and scattering profiles).**: `SecSaxsData.quick_decomposition(num_components=None, ranks=None, **kwargs)` in `molass.DataObjects.SecSaxsData`. ssd.quick_decomposition(num_components=None, proportions=None, xr_peakpositions=None, ranks=None, num_plates=None, **kwargs)
+
+## molass.Diagnostics
+
+- **the ``run`` function of a report you register returns its headlines.**: `Headline()` in `molass.Diagnostics`. One line of what a diagnostic found: ``component`` is the 0-based component or ``None`` for the whole object, ``supports_rank2`` is True / False when the report speaks ...
+- **you add a report to the diagnostics menu with ``register``.**: `Diagnostic()` in `molass.Diagnostics`. One report of the menu.
+- **you add a report and want it to appear in ``decomp.diagnostics()`` / ``ssd.diagnostics()`` (and in the disagreement check) without other changes.**: `register(diagnostic)` in `molass.Diagnostics`. Add a report to the menu (a new entry of the same ``name`` and ``target`` replaces the old one), and return it.
+- **you replace a built-in report of the menu or clean up after a test.**: `unregister(name, target)` in `molass.Diagnostics`. Remove a report from the menu (for tests and for replacing a built-in one).
+- **you want to see which reports the menu of a Decomposition or a SecSaxsData is made of.**: `registered(target)` in `molass.Diagnostics`. The entries of ``target`` (``'decomposition'`` or ``'ssd'``) in registration order.
+- **you want to read the result of ``diagnostics()`` (rows, headlines, disagreements) in code.**: `DiagnosticsMenu()` in `molass.Diagnostics`. The result of :func:`diagnostics`: ``rows`` (one dict per report: ``name``, ``status``, ``reason``, ``calls``, ``summary``, ``cost``), ``headlines`` (``{name: ...
+- **you do not know which of the several reports (second direction, recommended ranks, rank-2 report, ranks hint, ...) answers your question or applies now, and whether they agree.**: `diagnostics(obj, run=False)` in `molass.Diagnostics`. The menu of the reports that apply to ``obj`` (a ``Decomposition`` or a ``SecSaxsData``) now; see the module docstring.
 
 ## molass.Guinier
 
@@ -24,6 +35,7 @@ Generated from the docstrings (`Use when:` lines) by `python -m molass.api.build
 - **you need the Guinier fit object (Rg, I0, window, ``describe()``) of each component.**: `Decomposition.get_guinier_objects(debug=False)` in `molass.LowRank.Decomposition`. Get the list of Guinier objects for the XR components. See also: get_rgs, get_rg_info.
 - **you need the Rg of each component.**: `Decomposition.get_rgs()` in `molass.LowRank.Decomposition`. Get the list of Rg values for the XR components. See also: get_rg_info, get_guinier_objects.
 - **you need the Guinier window (q range, indices, q*Rg) behind the Rg of a component, or the Rg of a data set and of its simulation disagree.** (#488): `Decomposition.get_rg_info()` in `molass.LowRank.Decomposition`. The Guinier window behind each Rg of :meth:`get_rgs`, per component and at the current ranks (#488). See also: get_rgs, rank2_report.
+- **you do not know which of the second-direction, recommended-ranks, rank-2 and ranks-hint reports answers your question or applies now, or you want to know whether they agree.** (#491): `Decomposition.diagnostics(run=False)` in `molass.LowRank.Decomposition`. The reports that apply to this decomposition now, with the call to make and the status of each; ``run=True`` shows their headlines side by side (molass-library#491). See also: molass.Diagnostics.register.
 - **you want to know whether the component Rgs follow the SEC elution order (larger first).**: `Decomposition.check_sec_order(rgcurve=None, tolerance=2.0, compute_rg_curve=False)` in `molass.LowRank.Decomposition`. Check whether the component Rgs are SEC-conformant.
 - **you need the frame window of each component (the ``frames=`` argument of per-peak analyses such as second_direction_report).** (#438): `Decomposition.get_component_windows(level=0.5, as_frame_numbers=False)` in `molass.LowRank.Decomposition`. The frame window of each XR component: the frames where its elution curve is at least ``level`` of its maximum (molass-library#438). See also: second_direction_report.
 - **you need the elution (concentration) curve of each component on a stated scale, for example the c^2 column of a rank-2 correction.** (#442): `Decomposition.get_component_curves(normalized=True, refined=False)` in `molass.LowRank.Decomposition`. The elution (concentration) curve of each XR component, with a stated scale (molass-library#442).
