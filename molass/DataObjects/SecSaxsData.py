@@ -1332,6 +1332,8 @@ class SecSaxsData(DidYouMeanMixin):
     def recommend_decomposition_options(self, egh_overlap_threshold=1.3, confirm_with_uv=False, uv_tolerance=10):
         """Recommend keyword arguments for ``quick_decomposition()`` by detecting peaks.
 
+        Use when: you need the number of components, the peak positions and a ranks hint (rank 2 for an interparticle effect) before ``quick_decomposition``.
+
         Uses EGH peeling to identify elution components robustly.  Consecutive
         EGH peaks whose spacing/sigma_sum ratio falls below *egh_overlap_threshold*
         are merged into a single component.
@@ -1393,6 +1395,8 @@ class SecSaxsData(DidYouMeanMixin):
     def low_q_suppression_ratio(self):
         """The low-q ratio behind the ``ranks`` hint of :meth:`recommend_decomposition_options` (#488).
 
+        Use when: you need the evidence (the low-q suppression ratio) behind the rank-2 hint of the recommended options.
+
         The lowest-q intensity of the leading profile of the peak frames over its Guinier extrapolation (below 0.95 the hint ``ranks=[2, ...]`` is given);
         ``None`` when it cannot be measured. It depends on the trimming.
 
@@ -1405,6 +1409,8 @@ class SecSaxsData(DidYouMeanMixin):
 
     def explain_component_count(self, egh_overlap_threshold=1.3):
         """Why ``recommend_decomposition_options()`` gives this number of components (molass-library#456).
+
+        Use when: you want to know why the recommended number of components is what it is (the EGH peaks and the merge rule).
 
         Returns a ``ComponentCountExplanation``: the peaks of the EGH peeling (H, mu, sigma, tau), the spacing / sigma_sum ratio of every neighbouring
         pair against the merge threshold, which pairs merged, and the tau / sigma of the tallest peak fitted with a free tau (the peeling bounds
@@ -1494,6 +1500,8 @@ class SecSaxsData(DidYouMeanMixin):
         """ssd.quick_decomposition(num_components=None, proportions=None, xr_peakpositions=None, ranks=None, num_plates=None, **kwargs)
 
         Performs a quick decomposition of the SEC-SAXS data.
+
+        Use when: you want to decompose trimmed and corrected SEC-SAXS data into components (elution curves and scattering profiles).
 
         See also: `Nontrivial Decomposition <https://biosaxs-dev.github.io/molass-tutorial/chapters/10/nontrivial.html>`_
 

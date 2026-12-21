@@ -230,6 +230,8 @@ class Decomposition(DidYouMeanMixin):
         """
         Get the list of Guinier objects for the XR components.
 
+        Use when: you need the Guinier fit object (Rg, I0, window, ``describe()``) of each component.
+
         Returns
         -------
         list of Guinier
@@ -248,6 +250,8 @@ class Decomposition(DidYouMeanMixin):
     def get_rgs(self):
         """
         Get the list of Rg values for the XR components.
+
+        Use when: you need the Rg of each component.
 
         Returns
         -------
@@ -277,6 +281,8 @@ class Decomposition(DidYouMeanMixin):
 
     def get_rg_info(self):
         """The Guinier window behind each Rg of :meth:`get_rgs`, per component and at the current ranks (#488).
+
+        Use when: you need the Guinier window (q range, indices, q*Rg) behind the Rg of a component, or the Rg of a data set and of its simulation disagree.
 
         The window decides the Rg (on the SAMPLE3 data it starts at index 23, q about 0.022, not at the lowest q), and it can differ between
         a real data set and a simulation of it, so a mismatch of Rg is first a question about the window.
@@ -315,6 +321,8 @@ class Decomposition(DidYouMeanMixin):
 
     def check_sec_order(self, rgcurve=None, tolerance=2.0, compute_rg_curve=False):
         """Check whether the component Rgs are SEC-conformant.
+
+        Use when: you want to know whether the component Rgs follow the SEC elution order (larger first).
 
         In size-exclusion chromatography larger particles elute first, so the component
         Rgs should decrease with elution order, and each component's Rg should resemble
@@ -703,6 +711,8 @@ class Decomposition(DidYouMeanMixin):
     def get_component_windows(self, level=0.5, as_frame_numbers=False):
         """The frame window of each XR component: the frames where its elution curve is at least ``level`` of its maximum (molass-library#438).
 
+        Use when: you need the frame window of each component (the ``frames=`` argument of per-peak analyses such as second_direction_report).
+
         The windows are what ``second_direction_report(frames=...)`` and the other per-peak analyses take, so
         ``decomp.second_direction_report(frames=decomp.get_component_windows()[k])`` works unchanged.
 
@@ -738,6 +748,8 @@ class Decomposition(DidYouMeanMixin):
 
     def get_component_curves(self, normalized=True, refined=False):
         """The elution (concentration) curve of each XR component, with a stated scale (molass-library#442).
+
+        Use when: you need the elution (concentration) curve of each component on a stated scale, for example the c^2 column of a rank-2 correction.
 
         ``decomp.xr_ccurves[k].get_xy()[1]`` is the fitted curve on its own scale (its height is the fitted amplitude). The rank-2 (soft-bounded) correction does not use that curve as it is:
         it refines it first, and the refined curve is an *effective* curve for the c^2 model (it can differ from the library curve by several percent and was
@@ -1284,6 +1296,8 @@ class Decomposition(DidYouMeanMixin):
         """
         Update the per-component ranks for the X-ray data.
 
+        Use when: you want to apply rank 2 (the interparticle correction) to components for good.
+
         The number of components is fixed by the decomposition; this method
         changes their ranks, not their number. The default rank is one per
         component (no interparticle correction). A rank of two requests the
@@ -1353,6 +1367,8 @@ class Decomposition(DidYouMeanMixin):
     def using_ranks(self, ranks):
         """Use ``ranks`` inside a ``with`` block and leave the decomposition exactly as it was afterwards (molass-library#441).
 
+        Use when: you want to compare ranks (rank 1 against rank 2) without changing the decomposition.
+
         :meth:`update_xr_ranks` changes the state of the decomposition (``xr_ranks`` and the caches derived from it). A diagnostic that compares the rank-1 and the rank-2 profile of a
         component should not: inside the block the ranks are ``ranks``; on exit ``xr_ranks`` (``None`` stays ``None``), ``guinier_objects``, ``bounded_lrf_info``, ``soft_bounded_info``,
         the soft-bounded cache and the Kratky shape-match cache are the objects they were before, also when the block raises.
@@ -1384,6 +1400,8 @@ class Decomposition(DidYouMeanMixin):
     def set_rank2_method(self, method, **options):
         """
         Choose how the rank-2 (interparticle) components of :meth:`get_xr_matrices` are corrected.
+
+        Use when: you want to choose the method of the rank-2 (interparticle) correction (soft-bounded or bounded).
 
         Parameters
         ----------
@@ -1430,6 +1448,8 @@ class Decomposition(DidYouMeanMixin):
     def rank2_report(self):
         """
         What the rank-2 (interparticle) correction did, per rank-2 component, in one call (molass-library#420).
+
+        Use when: you want to know what the rank-2 (interparticle) correction did to a component and whether rank 2 was justified, after ``update_xr_ranks``.
 
         Returns
         -------
@@ -1504,6 +1524,8 @@ class Decomposition(DidYouMeanMixin):
         """
         Recommend, per component, whether the interparticle (rank 2) correction is supported (molass-library#434).
 
+        Use when: you ask whether rank 2 (the interparticle correction) is justified for each component.
+
         The number of components is taken as given; each component gets one of four levels: ``'recommended'`` (a matched filter of the c^2 structure factor fits a
         low-q depression with a physical correlation length), ``'possible'`` (only the Guinier-region rule fires: check for overlap or other artefacts), ``'rank 1'`` and
         ``'undetermined'`` (the Guinier Rg for the size guard is missing). See :mod:`molass.LowRank.RecommendRanks` for the rules, the evidence and the limits.
@@ -1541,6 +1563,8 @@ class Decomposition(DidYouMeanMixin):
         """
         What is the second direction of the X-ray matrix? Evidence for whether it is a pure c^2 term of one species (an interparticle effect) or another time profile
         (a second species, composition drift, aggregation, a baseline error), from the data alone (molass-library#417).
+
+        Use when: you ask whether rank 2 is justified for one component: is its second direction a c^2 term (an interparticle effect) or a second species, drift or a baseline error.
 
         Both an interparticle effect and two overlapping species give a rank-2 matrix, so SRR, SCD and SNR2 cannot tell them apart; this report reads the structure inside the
         2-dimensional subspace: SNR2 (the gate), a baseline-direction flag, and four time-side indicators (closure, CEF, parity, hysteresis) with provisional reference ranges
@@ -1622,6 +1646,8 @@ class Decomposition(DidYouMeanMixin):
     def get_xr_matrices(self, debug=False, ranks=None):
         """
         Get the factorized matrices for the X-ray (SAXS) data.
+
+        Use when: you need the matrices M, C, P and Pe (the scattering profile and elution curve of each component), at the current ranks or at given ranks.
 
         Parameters
         ----------
@@ -2004,6 +2030,8 @@ class Decomposition(DidYouMeanMixin):
     def get_r_matrix(self, ranks=None, weighted=False, singular_values='left', include_elution=True):
         """The R matrix of this decomposition, ``P_true = P_svd R``, as one call (molass-library#447).
 
+        Use when: you want to know how ambiguous the decomposition is (the R matrix, the angles between the components).
+
         ``R`` writes the component profiles in the basis of the leading singular vectors of the data; its singular values, ``|det R|``, the
         angles between the components and the non-negativity window say how ambiguous the decomposition is (for SAMPLE1, Q1, GRM: singular
         values 1.72 / 0.23 / 0.005, components within 17 degrees, a profile stays non-negative within about 19 degrees). See
@@ -2043,6 +2071,8 @@ class Decomposition(DidYouMeanMixin):
 
     def get_pr(self, component=None, dmax=None, clean_up=True):
         """The pair distance distribution P(r) of the components (molass-library#200).
+
+        Use when: you need the pair distance distribution P(r) or Dmax of the components.
 
         Transforms the scattering profile of each component (``get_xr_matrices()`` at the current ranks: ``q``, ``P``, ``Pe``) with the
         indirect Fourier transform of DENSS (``Sasrec``, Shannon channels), the same transform ``estimate_dmax`` runs to find Dmax.
@@ -2166,6 +2196,8 @@ class Decomposition(DidYouMeanMixin):
     def upgrade(self, model, *, rgcurve=None, model_params=None, match_curves=False, debug=False, **kwargs):
         """
         Upgrade the decomposition to a physics-aware column model (SDM, EDM, LKM or GRM).
+
+        Use when: you want a physics-aware elution model (EDM, SDM, LKM, GRM) for the components instead of the EGH curves.
 
         Replaces the EGH elution model with a more physically realistic
         column model. This is a **fresh estimate** of the new model on the same
@@ -2484,6 +2516,8 @@ class Decomposition(DidYouMeanMixin):
                             **kwargs):
         """
         Perform a rigorous decomposition.
+
+        Use when: you want to refine the decomposition with the rigorous optimizer (minutes to hours), from the current parameters.
 
         Parameters
         ----------

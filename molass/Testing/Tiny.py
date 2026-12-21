@@ -28,6 +28,8 @@ def tiny_species():
 def simulate_tiny(noise=1.0, seed=0):
     """Two well separated species on a coarse grid, as a ready-made fixture for fast tests.
 
+    Use when: you need a tiny, fast simulated SecSaxsData with known truth for a test.
+
     Use it where a test needs real objects of the whole chain but not realistic data::
 
         ssd = simulate_tiny()

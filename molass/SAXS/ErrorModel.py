@@ -35,6 +35,8 @@ IN_HOUSE = dict(scale=10.0, k=4500.0, c=0.90, q_arb=0.2)
 def sedlak_sigma(I, q, scale=100.0, k=4500.0, c=0.85, q_arb=0.2, n_buffer=1):
     """Standard error of the buffer-subtracted intensity after Sedlak et al. (2017), in the units of ``I``.
 
+    Use when: you need a realistic SAXS error (sigma) as a function of intensity and q for a known-truth simulation.
+
     Parameters
     ----------
     I : array-like, shape (nq,) or (nq, nframes)
@@ -83,6 +85,8 @@ def sedlak_sigma(I, q, scale=100.0, k=4500.0, c=0.85, q_arb=0.2, n_buffer=1):
 
 def add_sedlak_noise(I, q, seed=0, **kwargs):
     """Add Gaussian noise with the standard deviation of :func:`sedlak_sigma`.
+
+    Use when: you need to add realistic SAXS noise to a noise-free profile of a known-truth simulation.
 
     Returns
     -------

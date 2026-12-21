@@ -96,6 +96,8 @@ class InterparticleCase:
 def interparticle_cases(qv, error, rg=24.5, strengths=(0.255,), case='clean', amount=None, noise_scale=1.0, seed=0, n_frames=300, centres=None, amplitudes=0.33):
     """Frames of several components with a chosen c^2 strength each, optionally with a control artefact (molass-library#443).
 
+    Use when: you need known-truth controls for the rank-2 diagnostics: several components with a chosen interparticle strength, or a baseline, drift, aggregate or overlap artefact.
+
     ``M = sum_k [A_k c_k + B_k c_k^2] + artefact + noise``, ``A_k = amplitude_k * sphere_form_factor(q, rg_k)``, ``B_k = hard_sphere_B(q, A_k, K_k, sqrt(5/3) rg_k)``.
 
     Parameters

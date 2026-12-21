@@ -258,6 +258,8 @@ def print_context():
 def load_analysis(analysis_folder, jobid='best', rgcurve=None, in_folder=None, light=False, progress_cb=None):
     """Open an analysis folder in one call: best result, score value, jobs, rejected iterations, recipe.
 
+    Use when: you want to open the result of a rigorous analysis folder (best result, score, recipe).
+
     Lazy wrapper of :func:`molass.Rigorous.AnalysisFolder.load_analysis`; see there for the details.
     ``light=True`` skips the rebuild of the decomposition (see :func:`analysis_status`); without it the
     rebuild takes tens of seconds to minutes on large data (about 90 s for a three-component GRM analysis of
@@ -280,6 +282,8 @@ def load_analysis(analysis_folder, jobid='best', rgcurve=None, in_folder=None, l
 def analysis_status(analysis_folder):
     """The light status of an analysis folder, read from its files in seconds (no decomposition rebuild).
 
+    Use when: you want to know whether a rigorous job is finished, its jobs and its progress, without opening it.
+
     Lazy wrapper of :func:`molass.Rigorous.AnalysisStatus.analysis_status`; see there for the details.
     Meant for polling a running analysis and for surveying many folders; ``status.diagnose()`` lists
     the warnings (stalled, at the starting point, many non-finite iterations, former bounds, on a bound).
@@ -296,6 +300,8 @@ def analysis_status(analysis_folder):
 
 def fork_analysis(source_folder, new_folder, model=None, seed='auto', **kwargs):
     """Continue an existing analysis in a new folder, under another model or from its best result.
+
+    Use when: you want to continue a rigorous analysis in a new folder, under another model or from its best result.
 
     Lazy wrapper of :func:`molass.Rigorous.ForkAnalysis.fork_analysis`; see there for the details
     (``match_curves``, ``method``, ``niter``, ``note``, ``dry_run``, and the arguments of

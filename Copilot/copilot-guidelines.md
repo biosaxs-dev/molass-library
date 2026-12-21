@@ -67,6 +67,8 @@ Use this magic phrase to initialize both technical context and behavioral rules:
 
 15. **Releases (molass-library#479, #480):** follow [`Copilot/RELEASE.md`](RELEASE.md): order legacy, library, gui; the release test set; the author's go-ahead before a PyPI upload.
 
+16. **Public functions are found by the task (molass-library#488, #490):** a public function or method of `DataObjects`, `LowRank`, `Decompose`, `Guinier`, `SAXS`, `Testing` or `Rigorous` (and the functions of `molass/__init__.py`) has a docstring with a summary line and a `Use when: <task phrase>` line, for example `Use when: you need the frame window of each component`; a method that takes an argument produced by another method names it in a `See also` block (a test checks this for `frames=` and `ranks=`). Search with `molass.api.find("...")` / `python -m molass.api "..."` (or read `molass/API_INDEX.md`) **before writing a helper of your own**; after changing a docstring run `python -m molass.api.build` and commit `molass/api_index.json` and `molass/API_INDEX.md` (`tests/generic/005_api` fails when they are stale or when a new public name has no `Use when:` line).
+
 ---
 
 ## Notes

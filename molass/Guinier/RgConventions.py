@@ -59,6 +59,8 @@ class RgConventions(dict):
 def rg_conventions(q, I, e=None, qrg_max=QRG_MAX):
     """Rg of the profile ``I(q)`` under two conventions, with the intervals used.
 
+    Use when: the Rg depends on the Guinier interval and you want to compare two conventions for one profile.
+
     Parameters
     ----------
     q, I : array-like

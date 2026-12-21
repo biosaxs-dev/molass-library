@@ -190,6 +190,8 @@ def _simulated_ssd(sim_data, curves, nucleic_acid, truth, wv, uv_frames, slope, 
 def interparticle_frames(A, B, c, qv, error, noise_scale=1.0, seed=0, jv=None, K=None, R_eff=None):
     """Frames ``M(q, t) = A(q) c(t) + B(q) c(t)^2 + noise`` with the truth attached (molass-library#415).
 
+    Use when: you need a known-truth simulation of an interparticle effect (a c^2 term) of one component.
+
     Parameters
     ----------
     A, B : array-like (one value per q point) or callable ``f(q)``

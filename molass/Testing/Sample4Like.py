@@ -104,6 +104,8 @@ def sample4_like_species(kind="tails3"):
 def simulate_sample4_like(kind="tails3", noise=1.0, seed=0, scale=NOISE_SCALE):
     """Simulated data on the geometry of the real SAMPLE4 with the Sedlak et al. (2017) noise (see the module docstring).
 
+    Use when: you need known-truth simulated data with realistic noise on the q grid and frames of a real data set (SAMPLE4).
+
     ``noise`` multiplies the noise and the stated error (0 gives noise-free data), ``scale`` is the count level of the
     error model."""
     return simulate_ssd(sample4_like_species(kind), noise=noise, seed=seed, slope=SLOPE, intercept=INTERCEPT,

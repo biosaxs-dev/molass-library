@@ -244,3 +244,4 @@ them.
 - Essence (theory): https://biosaxs-dev.github.io/molass-essence/
 - Technical report (algorithms/implementation): https://biosaxs-dev.github.io/molass-technical/
 - Source / issues: https://github.com/biosaxs-dev/molass-library
+- **Find a function by the task, not by the name** (#490): `molass.api.find("frame window of a component")` or `python -m molass.api "frame window of a component"`; the whole index of the entries with a `Use when:` line is `API_INDEX.md` next to this file (`os.path.join(os.path.dirname(molass.__file__), "API_INDEX.md")`). Search it before writing a helper of your own.

@@ -13,6 +13,7 @@ Written 2026-12-16 after the release of molass_legacy 1.7.5, molass 1.4.2 and mo
    - `CHANGELOG.md` (library `molass/CHANGELOG.md`, legacy `molass_legacy/CHANGELOG.md`, gui `molass_gui/CHANGELOG.md`): the "Unreleased" section becomes `## X (YYYY-MM-DD)` with a headline and **Changed (behavior)**, **Added**, **Fixed**, **Requires**. Numbers quoted there must be the final ones (molass-researcher#26).
    - `pyproject.toml`: `version`, and the `Requires` pins (`molass>=`, `molass_legacy>=`).
    - library only: `molass/CONTEXT.md` (`requires("X")`); gui: `molass_gui/CONTEXT.md` if the Quick View or menus changed.
+   - library only: `python -m molass.api.build` (the task index `molass/api_index.json` and `molass/API_INDEX.md` must match the docstrings of the release; `tests/generic/005_api` checks it).
 2. **Tests before the release** (see below).
 3. `git push`.
 4. `gh workflow run upload_to_pypi.yml --repo biosaxs-dev/<repo>` (manual workflow: builds, publishes to PyPI, tags `v<X>` from `pyproject.toml`); `gh run watch <id> --exit-status`.

@@ -166,6 +166,8 @@ def simulate_ssd(species, uv_late=0.0, noise=1.0, seed=0, slope=SLOPE, intercept
                  xr_sigma=None, xr_noise_ratio=None, uv_sigma=None, trimmed=True, xr_error_model=None):
     """A SecSaxsData of simulated data with known truth, built with ``SecSaxsData.from_arrays``.
 
+    Use when: you need known-truth simulated SEC-SAXS data (species with chosen Rg, elution and noise) to test a method against the truth.
+
     Parameters
     ----------
     species : list of Species
