@@ -1371,13 +1371,16 @@ class SecSaxsData(DidYouMeanMixin):
             ``num_components = 1`` is trivial (one component fitted to the whole curve) and for more
             components a less certain start; ``ranks`` is ``[2, ...]`` when the lowest-q intensity is
             suppressed (a repulsive interparticle effect is suspected). The sentences are not updated
-            when the options are edited afterwards.
+            when the options are edited afterwards. ``opts.info`` has the evidence behind the ranks hint:
+            ``opts.info['low_q_ratio']`` and ``opts.info['low_q_threshold']`` (#488).
 
         See also
         --------
         recommend_decomposition : convenience wrapper that calls this method
             and then ``quick_decomposition(**opts)``.
         get_confirmed_peaks : the detected peaks with their confirmation by the mapping.
+        low_q_suppression_ratio : the low-q ratio alone.
+        Decomposition.recommend_ranks : the rank of each component of a decomposition (it can disagree with the hint, #487).
         """
         from molass.Decompose.Recommend import recommend_decomposition_options as _impl
         opts = _impl(self.xr, egh_overlap_threshold=egh_overlap_threshold)
@@ -1386,6 +1389,19 @@ class SecSaxsData(DidYouMeanMixin):
             confirmation = confirm_peaks(opts['xr_peakpositions'], self._get_mapping_peak_frames(), uv_tolerance)
             opts = restrict_to_confirmed(opts, confirmation)
         return opts
+
+    def low_q_suppression_ratio(self):
+        """The low-q ratio behind the ``ranks`` hint of :meth:`recommend_decomposition_options` (#488).
+
+        The lowest-q intensity of the leading profile of the peak frames over its Guinier extrapolation (below 0.95 the hint ``ranks=[2, ...]`` is given);
+        ``None`` when it cannot be measured. It depends on the trimming.
+
+        See also
+        --------
+        recommend_decomposition_options : ``opts.info`` has the ratio and the threshold.
+        """
+        from molass.Decompose.Recommend import low_q_suppression_ratio as _impl
+        return _impl(self.xr)
 
     def explain_component_count(self, egh_overlap_threshold=1.3):
         """Why ``recommend_decomposition_options()`` gives this number of components (molass-library#456).

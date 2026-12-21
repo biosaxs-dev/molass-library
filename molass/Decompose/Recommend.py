@@ -135,6 +135,32 @@ def _interparticle_suppression_ratio(xr_data, peak_frames_threshold=_PEAK_FRAMES
     return ratio
 
 
+def low_q_suppression_ratio(xr_data, peak_frames_threshold=_PEAK_FRAMES_THRESHOLD):
+    """The evidence behind the ``ranks`` hint of ``recommend_decomposition_options()`` (molass-library#488).
+
+    The lowest-q intensity of the leading profile of the peak frames divided by the extrapolation of its Guinier fit: 1 is no suppression, and the hint
+    ``ranks=[2, ...]`` is given below ``LOWQ_SUPPRESSION_THRESHOLD`` (0.95). The value depends on the trimming (the lowest q kept).
+
+    Parameters
+    ----------
+    xr_data : XrData
+        The X-ray channel, for example ``ssd.xr``.
+
+    Returns
+    -------
+    float or None
+        The ratio, or ``None`` when it cannot be measured (too few peak frames, failed fit).
+
+    See also
+    --------
+    recommend_decomposition_options : gives the same number as ``opts.info['low_q_ratio']`` with the threshold.
+    """
+    return _interparticle_suppression_ratio(xr_data, peak_frames_threshold)
+
+
+LOWQ_SUPPRESSION_THRESHOLD = _LOWQ_SUPPRESSION_THRESHOLD
+
+
 def _has_interparticle_effects(xr_data,
                                suppression_threshold=_LOWQ_SUPPRESSION_THRESHOLD,
                                peak_frames_threshold=_PEAK_FRAMES_THRESHOLD):
@@ -306,18 +332,21 @@ class RecommendedOptions(dict):
 
     ``reasons`` is a list of plain sentences, one per decision (the component count and where it comes from, the
     ranks). ``explain()`` joins them. The sentences describe what the library recommended: they are not updated
-    when the options are edited afterwards. The dict keys are the same as before; ``reasons`` is an attribute,
-    not a key, so ``quick_decomposition(**opts)`` is unaffected.
+    when the options are edited afterwards. ``info`` is a dict of the evidence behind the ranks hint:
+    ``low_q_ratio`` (the lowest-q intensity over its Guinier extrapolation; ``None`` when it could not be measured, and absent when
+    ``detect_interparticle=False``) and ``low_q_threshold`` (the hint is given below it), molass-library#488. The dict keys are the same as before; ``reasons`` and ``info`` are attributes,
+    not keys, so ``quick_decomposition(**opts)`` is unaffected.
     """
-    def __init__(self, *args, reasons=(), **kwargs):
+    def __init__(self, *args, reasons=(), info=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.reasons = list(reasons)
+        self.info = dict(info or {})
 
     def explain(self):
         return "\n".join(self.reasons)
 
     def copy(self):
-        return RecommendedOptions(self, reasons=self.reasons)
+        return RecommendedOptions(self, reasons=self.reasons, info=self.info)
 
 
 # ---------------------------------------------------------------------------
@@ -370,7 +399,14 @@ def recommend_decomposition_options(xr_data,
           as a fallback when EGH peeling finds no peaks.
 
         Additionally, ``'ranks': [2, ...]`` is included when repulsive
-        interparticle effects are detected via the Guinier low-q test.
+        interparticle effects are detected via the Guinier low-q test. The
+        evidence is in the ``info`` attribute: ``info['low_q_ratio']`` (the
+        lowest-q intensity over its Guinier extrapolation) and
+        ``info['low_q_threshold']`` (molass-library#488).
+
+    See also
+    --------
+    low_q_suppression_ratio : the ratio alone.
     """
     n, peak_positions, is_overlapping, num_peaks = _count_components_by_egh_peeling(
         xr_data, egh_overlap_threshold=egh_overlap_threshold, with_num_peaks=True)
@@ -396,6 +432,7 @@ def recommend_decomposition_options(xr_data,
 
     if detect_interparticle:
         ratio = _interparticle_suppression_ratio(xr_data)
+        opts.info.update(low_q_ratio=ratio, low_q_threshold=lowq_suppression_threshold)
         if ratio is not None and ratio < lowq_suppression_threshold:
             opts['ranks'] = [2] * n
             opts.reasons.append(
@@ -463,7 +500,7 @@ def restrict_to_confirmed(opts, confirmation, min_mapping_peaks=MIN_MAPPING_PEAK
     if ('xr_peakpositions' not in opts or confirmation.num_mapping_peaks < min_mapping_peaks
             or n_confirmed < 2 or n_confirmed == len(confirmation.positions)):
         return opts
-    opts = RecommendedOptions(opts, reasons=getattr(opts, 'reasons', ()))
+    opts = RecommendedOptions(opts, reasons=getattr(opts, 'reasons', ()), info=getattr(opts, 'info', None))
     omitted = [int(p) for p, c in zip(confirmation.positions, confirmation.confirmed) if not c]
     opts['num_components'] = n_confirmed
     opts['xr_peakpositions'] = [int(p) for p in confirmation.confirmed_positions]

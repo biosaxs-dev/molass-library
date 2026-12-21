@@ -234,6 +234,11 @@ class Decomposition(DidYouMeanMixin):
         -------
         list of Guinier
             The list of Guinier objects for each XR component.
+
+        See also
+        --------
+        get_rgs : the Rg values only.
+        get_rg_info : the Guinier window and fit quality of each component as plain dicts (#488).
         """
         if self.guinier_objects is None:
             xr_components = self.get_xr_components(debug=debug)
@@ -261,9 +266,52 @@ class Decomposition(DidYouMeanMixin):
                         print(f"Component {i+1}: Guinier fit failed")
                     else:
                         print(f"Component {i+1}: Rg = {rg:.2f} Å")
+
+        See also
+        --------
+        get_rg_info : the Guinier window (q range, point indices, q*Rg at its upper end), the estimator and the fit score behind each Rg (#488).
+        get_guinier_objects : the Guinier object of each component (``print(obj.describe())``).
         """
         return [sv.Rg if sv.Rg is not None else float('nan')
                 for sv in self.get_guinier_objects()]
+
+    def get_rg_info(self):
+        """The Guinier window behind each Rg of :meth:`get_rgs`, per component and at the current ranks (#488).
+
+        The window decides the Rg (on the SAMPLE3 data it starts at index 23, q about 0.022, not at the lowest q), and it can differ between
+        a real data set and a simulation of it, so a mismatch of Rg is first a question about the window.
+
+        Returns
+        -------
+        list of dict
+            One dict per component, in the order of ``get_xr_components()``, with ``component`` (0-based), ``rank``, ``Rg`` (Å, ``nan`` if the fit failed),
+            ``min_q`` and ``max_q`` (1/Å) of the window, ``start`` and ``stop`` (indices into ``decomp.xr.qv``, ``stop`` exclusive; ``None`` when there is no window),
+            ``n_points``, ``qrg_max`` (``max_q * Rg``), ``rg_source`` (``'legacy'``, ``'legacy_relaxed'``, ``'denss'`` or ``'fallback'``), ``score`` and ``low_score``
+            (True when the Rg depends on the window; compare conventions with :func:`molass.Guinier.rg_conventions`).
+
+        Example
+        -------
+        ::
+
+            for info in decomp.get_rg_info():
+                print(info['component'], info['Rg'], info['min_q'], info['max_q'], info['qrg_max'])
+
+        See also
+        --------
+        get_rgs : only the Rg values.
+        rank2_report : the Rg of a rank-2 component under two Guinier conventions.
+        """
+        ranks = self.xr_ranks or [1] * self.num_components
+        info = []
+        for k, obj in enumerate(self.get_guinier_objects()):
+            iv = obj._interval()
+            rg = obj.Rg if obj.Rg is not None else float('nan')
+            start, stop = getattr(obj, 'guinier_start', None), getattr(obj, 'guinier_stop', None)
+            info.append(dict(component=k, rank=int(ranks[k]), Rg=float(rg), min_q=iv['min_q'], max_q=iv['max_q'],
+                             start=None if start is None else int(start), stop=None if stop is None else int(stop),
+                             n_points=iv['n_points'], qrg_max=iv['qrg_max'], rg_source=obj.rg_source,
+                             score=None if obj.score is None else float(obj.score), low_score=bool(obj.low_score)))
+        return info
 
     def check_sec_order(self, rgcurve=None, tolerance=2.0, compute_rg_curve=False):
         """Check whether the component Rgs are SEC-conformant.
@@ -671,6 +719,10 @@ class Decomposition(DidYouMeanMixin):
         list of (int, int)
             ``(start, stop)`` per component in component order, ``stop`` exclusive. The first kept q of the data is ``decomp.xr.qv[0]``: it decides
             whether a per-peak Guinier analysis can see the lowest q.
+
+        See also
+        --------
+        second_direction_report : takes ``frames=`` of this form.
         """
         xr = self.xr
         windows = []
@@ -1278,6 +1330,11 @@ class Decomposition(DidYouMeanMixin):
         ------
         ValueError
             If the length of ``ranks`` does not match ``num_components``.
+
+        See also
+        --------
+        recommend_ranks : which components support rank 2 (``rec.ranks`` is the argument).
+        using_ranks : try ranks without changing the decomposition.
         """
         if len(ranks) != self.num_components:
             raise ValueError(
@@ -1307,6 +1364,11 @@ class Decomposition(DidYouMeanMixin):
             with decomp.using_ranks([2, 1]):
                 M, C, P, Pe = decomp.get_xr_matrices()
             # decomp.xr_ranks is as before here; get_xr_matrices(ranks=[2, 1]) is the same in one call
+
+        See also
+        --------
+        update_xr_ranks : changes the ranks for good.
+        recommend_ranks : which components support rank 2.
         """
         saved = (self.xr_ranks, self.guinier_objects, self.bounded_lrf_info, self.soft_bounded_info, self._soft_bounded_cache,
                  getattr(self, '_kratky_shape_match', None))
@@ -1389,6 +1451,12 @@ class Decomposition(DidYouMeanMixin):
 
             decomp = ssd.quick_decomposition(1, ranks=[2])
             print(decomp.rank2_report())
+
+        See also
+        --------
+        second_direction_report : is the second direction a c^2 term at all? Takes ``frames=`` from :meth:`get_component_windows` (#438).
+        recommend_ranks : the recommended rank of each component.
+        get_rg_info : the Guinier window behind the Rg of each component (#488).
         """
         from molass.LowRank.Rank2Report import build_rank2_report
         return build_rank2_report(self)
@@ -1423,6 +1491,11 @@ class Decomposition(DidYouMeanMixin):
 
             result = decomp.plot_guinier_extensibility()
             result.stats[0][1]['D'], result.stats[0][2]['D']      # rank 1 and rank 2 of the first component
+
+        See also
+        --------
+        rank2_report : the same ``D`` in the ``extensibility`` entry, with the other findings.
+        recommend_ranks : which components support rank 2.
         """
         from molass.LowRank.GuinierExtensibility import plot_guinier_extensibility
         return plot_guinier_extensibility(self, component=component, ranks=ranks, fig=fig)
@@ -1453,6 +1526,13 @@ class Decomposition(DidYouMeanMixin):
             rec = decomp.recommend_ranks()
             print(rec)
             decomp.update_xr_ranks(rec.ranks)
+
+        See also
+        --------
+        update_xr_ranks : applies the recommended ranks (``rec.ranks``).
+        second_direction_report : the evidence for one component; ``frames=decomp.get_component_windows()[k]`` (#438).
+        rank2_report : what the rank-2 correction did, once ranks are set.
+        SecSaxsData.recommend_decomposition_options : the ranks hint of the whole data, with the low-q ratio behind it in ``opts.info`` (#488); the two can disagree (#487).
         """
         from molass.LowRank.RecommendRanks import recommend_ranks
         return recommend_ranks(self, with_r1=with_r1)
@@ -1470,7 +1550,8 @@ class Decomposition(DidYouMeanMixin):
         Parameters
         ----------
         frames : (start, stop) or None
-            The frames of one component's peak (``start <= frame < stop``). Required when the decomposition has several components (the second direction is defined for one
+            The frames of one component's peak (``start <= frame < stop``), as **column indices of the trimmed matrix** ``decomp.xr.M`` (not the frame numbers of ``xr.jv``,
+            which can start at 3). Take them from :meth:`get_component_windows`: ``frames=decomp.get_component_windows()[k]`` (#438, #488). Required when the decomposition has several components (the second direction is defined for one
             species around its peak); ``None`` with one component: the frames above 5 % of the peak.
         q_max : float or None
             The window is ``q < q_max``; ``None``: the default ``0.25`` at which the verdict thresholds were obtained (molass-library#437). Another value is named in the report's notes.
@@ -1488,6 +1569,16 @@ class Decomposition(DidYouMeanMixin):
 
             decomp = ssd.quick_decomposition(1)
             print(decomp.second_direction_report())
+
+            decomp = ssd.quick_decomposition(2)          # several components: one window each
+            for k, window in enumerate(decomp.get_component_windows()):
+                print(k, decomp.second_direction_report(frames=window).verdict)
+
+        See also
+        --------
+        get_component_windows : the ``frames=`` window of each component (column indices, #438).
+        recommend_ranks : the recommended rank per component.
+        rank2_report : what the rank-2 correction did, once ranks are set.
         """
         from molass.LowRank.SecondDirection import second_direction_report, Q_HI
         xr = self.xr
@@ -1576,6 +1667,12 @@ class Decomposition(DidYouMeanMixin):
             res.C[0, :]   # elution curve of component 1
             M, C, P, Pe = res   # unpacking works as before (note: C before P)
             q, frames = decomp.xr.qv, decomp.xr.jv
+
+        See also
+        --------
+        using_ranks : the same for a block of code.
+        recommend_ranks : which components support rank 2.
+        get_rg_info : the Guinier window behind the Rg of each component profile.
         """
         if ranks is not None:
             key = (tuple(int(r) for r in ranks), self.rank2_method, repr(sorted(self.rank2_options.items())))
@@ -1933,6 +2030,11 @@ class Decomposition(DidYouMeanMixin):
         Returns
         -------
         RMatrix
+
+        See also
+        --------
+        get_xr_matrices : the matrices and the meaning of ``ranks``.
+        recommend_ranks : which components support rank 2.
         """
         from molass.LowRank.RMatrix import compute_r_matrix
         matrices = self.get_xr_matrices(ranks=ranks)
