@@ -18,7 +18,7 @@ import warnings
 PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # .../molass
 INDEX_PATH = os.path.join(PACKAGE_DIR, "api_index.json")
 MARKDOWN_PATH = os.path.join(PACKAGE_DIR, "API_INDEX.md")
-BASELINE_PATH = os.path.join(os.path.dirname(PACKAGE_DIR), "tests", "generic", "005_api", "api_index_baseline.txt")
+BASELINE_PATH = os.path.join(os.path.dirname(PACKAGE_DIR), "tests", "generic", "005_api", "api_index_baseline.json")
 
 # subpackages of the public API that are indexed (plus the functions of ``molass/__init__.py``)
 PUBLIC_AREAS = ("DataObjects", "LowRank", "Decompose", "Guinier", "SAXS", "Testing", "Rigorous")
@@ -201,7 +201,7 @@ def main(argv=None):
     if "--write-baseline" in argv:
         # run once when the check is introduced: later runs must not hide a new name without a Use when line
         with open(BASELINE_PATH, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write("\n".join(baseline_names(index)) + "\n")
+            fh.write(json.dumps(baseline_names(index), indent=0) + "\n")
         print(f"wrote {BASELINE_PATH}")
         return 0
     for p, text in texts.items():

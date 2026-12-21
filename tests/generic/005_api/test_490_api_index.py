@@ -2,9 +2,10 @@
 The task index of the public API (molass-library#490): generated from the docstrings, searched with ``molass.api.find``.
 
 Adding a public function or method of the indexed areas needs a docstring with a summary line and a ``Use when:`` line (a task phrase);
-the names that had none when the check was introduced are in ``api_index_baseline.txt``. After a change of a docstring run
+the names that had none when the check was introduced are in ``api_index_baseline.json``. After a change of a docstring run
 ``python -m molass.api.build`` and commit ``molass/api_index.json`` and ``molass/API_INDEX.md``.
 """
+import json
 import os
 import pytest
 from molass import get_version
@@ -19,8 +20,8 @@ def test_the_index_is_up_to_date():
 
 
 def test_a_new_public_name_has_a_summary_and_a_use_when_line():
-    with open(os.path.join(HERE, "api_index_baseline.txt"), encoding="utf-8") as fh:
-        baseline = {line.strip() for line in fh if line.strip()}
+    with open(os.path.join(HERE, "api_index_baseline.json"), encoding="utf-8") as fh:
+        baseline = set(json.load(fh))
     index = build.build_index()
     missing = [name for name in build.baseline_names(index) if name not in baseline]
     assert not missing, ("add a docstring with a summary line and a `Use when: <task phrase>` line to: " + ", ".join(missing[:10])
@@ -50,7 +51,6 @@ def test_find_returns_printable_hits_and_nothing_for_nonsense():
 
 
 def test_the_index_file_is_what_find_reads():
-    import json
     with open(build.INDEX_PATH, encoding="utf-8") as fh:
         data = json.load(fh)
     assert len(load_index()) == len(data["entries"]) > 500
