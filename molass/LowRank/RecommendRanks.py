@@ -14,6 +14,12 @@ Two rules, combined into three levels per component (molass-researcher ``experim
 Levels: ``'recommended'`` (M fires), ``'possible'`` (R1 fires, M does not; check for overlap or other artefacts), ``'rank 1'``, ``'undetermined'`` (the Guinier
 Rg needed for the size guard is missing and R1 does not fire).
 
+Two additions from the known-truth simulations of molass-researcher experiment 95 (molass-library#487): (1) the verdict of ``second_direction_report`` of the peak window of
+every component is in its entry; ``'not_c2'`` caps ``'recommended'`` at ``'possible'`` and keeps the component out of ``ranks_with_possible`` (without a c^2 term the verdict was
+``not_c2`` or ``unclear`` in every simulated cell and the matched filter gave a false ``'recommended'`` to a minor component next to a strong one in 30-50 % of the seeds);
+(2) a long-range effect (R_eff of 120-150 A) is missed by M, R1 and the verdict, but the lowest-q intensity of the data is suppressed: when the low-q ratio of
+``recommend_decomposition_options`` is below its threshold, the strongest component gets ``'possible'`` instead of ``'rank 1'`` (unless its verdict is ``'not_c2'``).
+
 Limits: ``delta_chi2`` contains only the stated random errors (optimistic on real data); the thresholds were fixed on simulations (Rg 24.5 and 35 A) and checked on
 three real data sets; M assumes a sphere form factor.
 """
@@ -38,6 +44,8 @@ SENTENCES = {
     'possible': "rank 2 possible, check for overlap or other artefacts: the Guinier-region rule fires, the matched filter does not",
     'rank 1': "rank 1: no support for an interparticle effect",
     'undetermined': "undetermined: the Guinier Rg needed for the size guard is missing",
+    'capped': "rank 2 possible at most, check for a second species or a composition change: the matched filter fires, but the second direction around this peak is not a c^2 term (second_direction_report: not_c2)",
+    'low_q': "rank 2 possible, check for overlap or other artefacts: the lowest-q intensity of the data is suppressed (ratio {ratio:.2f}, below {threshold}), a long-range effect that the matched filter and the Guinier-region rule do not see",
 }
 
 
@@ -154,7 +162,10 @@ def rule_m(stat, t_min=T_MIN):
 
 
 class RankRecommendation(dict):
-    """``{component index: entry}``; each entry has ``level``, ``sentence``, ``K``, ``D``, ``D_over_2R``, ``delta_chi2``, ``F2``, ``dRg`` (None when not computed)."""
+    """``{component index: entry}``; each entry has ``level``, ``sentence``, ``K``, ``D``, ``D_over_2R``, ``delta_chi2``, ``F2``, ``dRg`` (None when not computed),
+    ``verdict`` and ``snr2`` (``second_direction_report`` of the peak window, None when it cannot be made) and ``route`` (``'matched_filter'``, ``'guinier_region'``, ``'low_q_ratio'`` or
+    ``None``: what gave the level; molass-library#487). ``info`` has the whole-data ``low_q_ratio`` and ``low_q_threshold`` (None without a measurable ratio)."""
+    info = None
 
     @property
     def levels(self):
@@ -167,11 +178,12 @@ class RankRecommendation(dict):
 
     @property
     def ranks_with_possible(self):
-        """Like ``ranks`` but 2 also for 'possible' (the Guinier-region rule fires, the matched filter does not; in the 71x benchmark 94 % of such runs were interacting)."""
-        return [2 if self[k]['level'] in ('recommended', 'possible') else 1 for k in sorted(self)]
+        """Like ``ranks`` but 2 also for 'possible' (the Guinier-region rule or the low-q ratio fires, the matched filter does not; in the 71x benchmark 94 % of such runs were interacting),
+        **except** a component whose second direction reads ``'not_c2'`` (the extra signal is not a c^2 term: a second species or a composition change, molass-library#487)."""
+        return [2 if self[k]['level'] in ('recommended', 'possible') and self[k].get('verdict') != 'not_c2' else 1 for k in sorted(self)]
 
     def __repr__(self):
-        lines = ["RankRecommendation (matched filter M, Guinier-region rule R1; molass-library#434)"]
+        lines = ["RankRecommendation (matched filter M, Guinier-region rule R1, second-direction verdict, low-q ratio; molass-library#434, #487)"]
         for k in sorted(self):
             e = self[k]
             part = [f"component {k + 1}: {e['level']}"]
@@ -181,7 +193,11 @@ class RankRecommendation(dict):
                 part.append(f"D {e['D']:.0f} A" + ("" if e['D_over_2R'] is None else f" ({e['D_over_2R']:.2f} x 2R)"))
             if e['F2'] is not None:
                 part.append(f"F2 {e['F2']:+.1f}, dRg {e['dRg']:+.1f} %")
+            if e.get('verdict') is not None:
+                part.append(f"second direction: {e['verdict']}" + ("" if e.get('snr2') is None else f" (SNR2 {e['snr2']:.3g})"))
             lines.append("  " + "; ".join(part) + "\n    " + e['sentence'])
+        if self.info and self.info.get('low_q_ratio') is not None:
+            lines.append(f"  low-q ratio of the data {self.info['low_q_ratio']:.2f} (the ranks hint of recommend_decomposition_options is given below {self.info['low_q_threshold']})")
         return "\n".join(lines)
 
 
@@ -232,18 +248,63 @@ def recommend_ranks(decomp, with_r1=True, t_min=T_MIN):
     curves = np.array([np.asarray(c.get_xy()[1], dtype=float) for c in decomp.xr_ccurves])
     q, M, E = np.asarray(xr.qv, dtype=float), np.asarray(xr.M, dtype=float), np.asarray(xr.E, dtype=float)
     r1 = _r1_sequence(decomp, n) if with_r1 else {}
+    windows = _component_windows(decomp)
     result = RankRecommendation()
     for k in range(n):
         stat = matched_filter(q, M, E, curves, k)
         f2, drg, supported = r1.get(k, (None, None, False))
         if rule_m(stat, t_min):
-            level = 'recommended'
+            level, route = 'recommended', 'matched_filter'
         elif supported:
-            level = 'possible'
+            level, route = 'possible', 'guinier_region'
         elif stat is None or stat["two_r"] is None:
-            level = 'undetermined'
+            level, route = 'undetermined', None
         else:
-            level = 'rank 1'
-        result[k] = {"level": level, "sentence": SENTENCES[level], "K": None if stat is None else stat["K"], "D": None if stat is None else stat["D"],
-                     "D_over_2R": None if stat is None else stat["D_over_2R"], "delta_chi2": None if stat is None else stat["delta_chi2"], "F2": f2, "dRg": drg}
+            level, route = 'rank 1', None
+        sentence = SENTENCES[level]
+        verdict, snr2 = _second_direction_verdict(decomp, windows[k])
+        if verdict == 'not_c2' and level == 'recommended':
+            level, sentence = 'possible', SENTENCES['capped']
+        result[k] = {"level": level, "sentence": sentence, "K": None if stat is None else stat["K"], "D": None if stat is None else stat["D"],
+                     "D_over_2R": None if stat is None else stat["D_over_2R"], "delta_chi2": None if stat is None else stat["delta_chi2"], "F2": f2, "dRg": drg,
+                     "verdict": verdict, "snr2": snr2, "route": route}
+    ratio = _low_q_ratio(decomp)
+    result.info = dict(low_q_ratio=ratio, low_q_threshold=_low_q_threshold())
+    if ratio is not None and ratio < result.info['low_q_threshold'] and n:
+        # a long-range effect (the lowest-q intensity suppressed) that neither the matched filter nor the Guinier-region rule sees (molass-library#487):
+        # the leading profile of the data belongs to the strongest component, which gets 'possible' unless its second direction says it is not a c^2 term
+        k = int(np.argmax(curves.sum(axis=1)))
+        if result[k]['level'] == 'rank 1' and result[k]['verdict'] != 'not_c2':
+            result[k].update(level='possible', route='low_q_ratio', sentence=SENTENCES['low_q'].format(ratio=ratio, threshold=result.info['low_q_threshold']))
     return result
+
+
+def _component_windows(decomp):
+    try:
+        return list(decomp.get_component_windows())
+    except Exception:
+        return [None] * decomp.num_components
+
+
+def _second_direction_verdict(decomp, window):
+    """``(verdict, snr2)`` of ``decomp.second_direction_report(frames=window)``, or ``(None, None)`` when the report cannot be made (a window of fewer than 20 frames)."""
+    if window is None:
+        return None, None
+    try:
+        report = decomp.second_direction_report(frames=window)
+        return report.verdict, float(report['snr2'])
+    except Exception:
+        return None, None
+
+
+def _low_q_threshold():
+    from molass.Decompose.Recommend import LOWQ_SUPPRESSION_THRESHOLD
+    return LOWQ_SUPPRESSION_THRESHOLD
+
+
+def _low_q_ratio(decomp):
+    try:
+        from molass.Decompose.Recommend import low_q_suppression_ratio
+        return low_q_suppression_ratio(decomp.xr)
+    except Exception:
+        return None

@@ -3270,10 +3270,12 @@
    "module": "molass.LowRank.RecommendRanks",
    "kind": "class",
    "signature": "",
-   "summary": "``{component index: entry}``; each entry has ``level``, ``sentence``, ``K``, ``D``, ``D_over_2R``, ``delta_chi2``, ``F2``, ``dRg`` (None when not computed).",
+   "summary": "``{component index: entry}``; each entry has ``level``, ``sentence``, ``K``, ``D``, ``D_over_2R``, ``delta_chi2``, ``F2``, ``dRg`` (None when not computed), ``verdict`` ...",
    "use_when": "",
    "see_also": [],
-   "issues": []
+   "issues": [
+    487
+   ]
   },
   {
    "name": "RankRecommendation.ranks",
@@ -3290,10 +3292,12 @@
    "module": "molass.LowRank.RecommendRanks",
    "kind": "property",
    "signature": "",
-   "summary": "Like ``ranks`` but 2 also for 'possible' (the Guinier-region rule fires, the matched filter does not; in the 71x benchmark 94 % of such runs were interacting).",
+   "summary": "Like ``ranks`` but 2 also for 'possible' (the Guinier-region rule or the low-q ratio fires, the matched filter does not; in the 71x benchmark 94 % of such runs were ...",
    "use_when": "",
    "see_also": [],
-   "issues": []
+   "issues": [
+    487
+   ]
   },
   {
    "name": "recommend_ranks",

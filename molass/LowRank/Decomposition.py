@@ -1560,10 +1560,14 @@ class Decomposition(DidYouMeanMixin):
         with_r1 : bool
             Also run the Guinier-region rule (rank 1 against rank 2 of every component, about 5 s per component, cached per rank vector; ``decomp`` is not changed).
 
+        A ``'recommended'`` component whose second direction reads ``'not_c2'`` is capped at ``'possible'`` and left out of ``ranks_with_possible`` (the extra signal is not a c^2 term, molass-library#487);
+        when the low-q ratio of the data is below the threshold of the ranks hint, the strongest component gets ``'possible'`` instead of ``'rank 1'`` (a long-range effect).
+
         Returns
         -------
         molass.LowRank.RecommendRanks.RankRecommendation
-            A ``dict`` keyed by the component index; ``.levels``, ``.ranks`` (2 for 'recommended' only, for :meth:`update_xr_ranks`), ``.ranks_with_possible`` (2 for 'recommended' and 'possible'); its ``repr`` is a short text.
+            A ``dict`` keyed by the component index; ``.levels``, ``.ranks`` (2 for 'recommended' only, for :meth:`update_xr_ranks`), ``.ranks_with_possible`` (2 for 'recommended' and 'possible', except
+            a ``not_c2`` verdict); each entry has the ``verdict`` and ``route`` of the level, ``.info`` has the low-q ratio; its ``repr`` is a short text.
 
         Example
         -------
