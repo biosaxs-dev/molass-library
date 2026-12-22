@@ -212,6 +212,38 @@ def profile_shape_change(qv, A_corrected, A_uncorrected, rg):
     return dict(rg=float(rg), high_from=HIGH_FROM, regions=regions)
 
 
+def _second_direction_finding(decomp, window, rg_before=None, rg_after=None):
+    """The finding ``second_direction_not_c2`` (molass-library#487) for a rank-2 component, as a list of zero or one :class:`~molass.LowRank.Findings.Finding`.
+
+    The verdict of ``decomp.second_direction_report(frames=window)`` is ``'not_c2'`` or ``'unclear'``: the extra signal around this component's peak is not
+    (clearly) a c^2 term, so rank 2 is more likely to absorb a second species, a composition change or the tail of a neighbour than an interparticle effect
+    (known-truth simulations, molass-researcher experiment 95: +1.4 to +3.0 A in the Rg with no c^2 term present; the verdict was never ``'c2'`` there).
+    No finding for ``'c2'``, ``'none'`` (the second direction is below the noise: no evidence either way) or ``'baseline'``, and none when the report cannot be made
+    (a window with fewer than 20 frames, no stated error). ``rg_before`` and ``rg_after`` (the Rg at rank 1 and with the correction) are put into the texts when given.
+    """
+    from molass.LowRank.Findings import Finding
+    try:
+        report = decomp.second_direction_report(frames=window)
+    except Exception:
+        return []
+    if report.verdict not in ('not_c2', 'unclear'):
+        return []
+    rg_text = ""
+    if rg_before is not None and rg_after is not None and np.isfinite(rg_before) and np.isfinite(rg_after):
+        rg_text = f" The Rg is {rg_after:.1f} A with the correction against {rg_before:.1f} A at rank 1 ({rg_after - rg_before:+.1f} A)."
+    snr2 = float(report['snr2'])
+    return [Finding(
+        code='second_direction_not_c2',
+        text=f"the second direction of this component's peak does not look like a c^2 term (second_direction_report: '{report.verdict}', SNR2 {snr2:.3g}): "
+             f"more likely a second species or a composition change than an interparticle effect.{rg_text}",
+        plain=f"The extra signal around this peak is not clearly an interparticle (c^2) term (verdict '{report.verdict}'): it looks more like a second species, a "
+              f"composition change along the peak or the tail of a neighbour, which Ranks = 2 then absorbs into the profile and can raise the Rg.{rg_text}",
+        region="the whole profile of this component (the Guinier Rg in particular)",
+        check="Compare with Ranks = 1 and with a decomposition with one more component; see second_direction_report(frames=get_component_windows()[k]).",
+        values=dict(verdict=report.verdict, snr2=snr2, window=tuple(int(v) for v in window),
+                    rg_rank1=None if rg_before is None else float(rg_before), rg_corrected=None if rg_after is None else float(rg_after)))]
+
+
 def truncation_findings(trunc, window, n_frames):
     """The findings of a peak cut by the data boundary for a component whose half-maximum ``window`` (start, stop) reaches that boundary (molass-library#436)."""
     from molass.Peaks.Truncation import EDGE_FRAMES
@@ -293,6 +325,10 @@ def build_rank2_report(decomp):
                       for name, v in entry['rg_corrected'].items() if name in entry['rg_uncorrected']]
         rg_region = next((v['Rg'] for v in entry['rg_corrected'].values() if np.isfinite(v['Rg'])), None)
         entry['impact'] = dict(rg=rg_changes, shape=None if rg_region is None else profile_shape_change(xr.qv, P[:, k], P1[:, k], rg_region))
+        if windows is not None:
+            first = rg_changes[0] if rg_changes else None
+            entry['findings'] = _second_direction_finding(decomp, windows[k], None if first is None else first['uncorrected'],
+                                                          None if first is None else first['corrected']) + entry['findings']
         entry['uncertainty'] = uncertainty_summary(xr.qv, P[:, k], Pe[:, k] if Pe is not None else None, rg_region, curves[k], _M, sum(ranks))
         entry['findings'] = entry['findings'] + uncertainty_findings(entry['uncertainty'])
         report[k] = entry

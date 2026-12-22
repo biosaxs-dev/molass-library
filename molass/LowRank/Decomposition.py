@@ -8,6 +8,7 @@
 from importlib import reload
 from contextlib import contextmanager
 from collections import namedtuple
+import warnings
 import numpy as np
 from molass.Global.DidYouMean import DidYouMeanMixin
 
@@ -291,6 +292,7 @@ class Decomposition(DidYouMeanMixin):
         -------
         list of dict
             One dict per component, in the order of ``get_xr_components()``, with ``component`` (0-based), ``rank``, ``Rg`` (Å, ``nan`` if the fit failed),
+            ``rg_rank1`` (the Rg of the rank-1, uncorrected profile: equal to ``Rg`` at rank 1, and the number to read next to it for a rank-2 component, molass-library#487),
             ``min_q`` and ``max_q`` (1/Å) of the window, ``start`` and ``stop`` (indices into ``decomp.xr.qv``, ``stop`` exclusive; ``None`` when there is no window),
             ``n_points``, ``qrg_max`` (``max_q * Rg``), ``rg_source`` (``'legacy'``, ``'legacy_relaxed'``, ``'denss'`` or ``'fallback'``), ``score`` and ``low_score``
             (True when the Rg depends on the window; compare conventions with :func:`molass.Guinier.rg_conventions`).
@@ -308,12 +310,14 @@ class Decomposition(DidYouMeanMixin):
         rank2_report : the Rg of a rank-2 component under two Guinier conventions.
         """
         ranks = self.xr_ranks or [1] * self.num_components
+        rg_rank1 = self._rank1_rgs() if any(int(r) == 2 for r in ranks) else None
         info = []
         for k, obj in enumerate(self.get_guinier_objects()):
             iv = obj._interval()
             rg = obj.Rg if obj.Rg is not None else float('nan')
             start, stop = getattr(obj, 'guinier_start', None), getattr(obj, 'guinier_stop', None)
-            info.append(dict(component=k, rank=int(ranks[k]), Rg=float(rg), min_q=iv['min_q'], max_q=iv['max_q'],
+            info.append(dict(component=k, rank=int(ranks[k]), Rg=float(rg), rg_rank1=float(rg) if rg_rank1 is None else rg_rank1[k],
+                             min_q=iv['min_q'], max_q=iv['max_q'],
                              start=None if start is None else int(start), stop=None if stop is None else int(stop),
                              n_points=iv['n_points'], qrg_max=iv['qrg_max'], rg_source=obj.rg_source,
                              score=None if obj.score is None else float(obj.score), low_score=bool(obj.low_score)))
@@ -1482,6 +1486,10 @@ class Decomposition(DidYouMeanMixin):
             ``lowq_upturn``, ``components_degenerate`` (nearly collinear elution curves) and ``extensibility_unavailable`` (molass-library#435; thresholds provisional). Not included:
             the c-regression ("is the low-q change a single-valued function of the concentration?"), which needs the concentration axis of experiment 70.
 
+            ``second_direction_not_c2`` (molass-library#487) is the first finding when ``second_direction_report`` of the component's peak window reads ``'not_c2'`` or ``'unclear'``: the extra signal is more
+            likely a second species or a composition change than an interparticle effect, and rank 2 then raises the Rg (with a known truth and no c^2 term: +1.4 to +3.0 A). The text gives the Rg with and
+            without the correction; ``get_xr_matrices()`` emits the same text once as a ``UserWarning``.
+
         Example
         -------
         ::
@@ -1721,8 +1729,12 @@ class Decomposition(DidYouMeanMixin):
             key = (tuple(int(r) for r in ranks), self.rank2_method, repr(sorted(self.rank2_options.items())))
             cache = self.__dict__.setdefault('_ranks_matrices_cache', {})
             if key not in cache:
-                with self.using_ranks(ranks):
-                    cache[key] = self.get_xr_matrices(debug=debug)
+                self._rank2_probe = True                  # a comparison asked for on purpose: no second-direction warning (molass-library#487)
+                try:
+                    with self.using_ranks(ranks):
+                        cache[key] = self.get_xr_matrices(debug=debug)
+                finally:
+                    self._rank2_probe = False
             return XrMatrices(*(None if a is None else np.array(a) for a in cache[key]))
         if debug:
             from importlib import reload
@@ -1793,7 +1805,46 @@ class Decomposition(DidYouMeanMixin):
             self.guinier_objects = [RgEstimator(np.array([xr.qv, P_[:, i], Pe[:, i]]).T)
                                     for i in range(self.num_components)]
 
+            # Step 2f: say when the second direction of a rank-2 component is not a c^2 term (molass-library#487)
+            self._warn_if_rank2_is_not_c2(ranks)
+
         return XrMatrices(M_, C_, P_, Pe)
+
+    def _rank1_rgs(self):
+        """The Rg of the rank-1 (uncorrected) profile of each component (``nan`` when the Guinier fit failed)."""
+        from molass.LowRank.LowRankInfo import compute_lowrank_matrices
+        from molass.Guinier.RgEstimator import RgEstimator
+        xr = self.xr
+        _M, _C, P1, Pe1 = compute_lowrank_matrices(xr.M, self.xr_ccurves, xr.E, [1] * self.num_components)
+        rgs = [RgEstimator(np.array([xr.qv, P1[:, k], Pe1[:, k]]).T).Rg for k in range(self.num_components)]
+        return [float('nan') if rg is None else float(rg) for rg in rgs]
+
+    def _warn_if_rank2_is_not_c2(self, ranks):
+        """One ``UserWarning`` per rank-2 component whose second direction is not a c^2 term (``second_direction_not_c2`` of :meth:`rank2_report`, molass-library#487).
+
+        Once per decomposition and rank vector; not for ``get_xr_matrices(ranks=...)`` (a comparison asked for on purpose, as in ``recommend_ranks``). An advisory
+        report never fails the operation it reports on (a result it cannot read is skipped, molass-library#481).
+        """
+        if self.__dict__.get('_rank2_probe'):
+            return
+        key = (tuple(int(r) for r in ranks), self.rank2_method, repr(sorted(self.rank2_options.items())))
+        warned = self.__dict__.setdefault('_rank2_verdict_warned', set())
+        if key in warned:
+            return
+        warned.add(key)
+        messages = []
+        try:
+            from molass.LowRank.Rank2Report import _second_direction_finding
+            windows, rg_before = self.get_component_windows(), self._rank1_rgs()
+            for k, r in enumerate(ranks):
+                if int(r) == 2:
+                    found = _second_direction_finding(self, windows[k], rg_before[k], self.guinier_objects[k].Rg)
+                    if found:
+                        messages.append(f"Rank 2, component {k}: {found[0].text} See decomposition.rank2_report().")
+        except Exception:
+            return
+        for message in messages:
+            warnings.warn(message, UserWarning, stacklevel=3)
 
     def get_xr_components(self, debug=False):
         """

@@ -18,7 +18,9 @@ class Finding:
         ``'refine_at_bound'``, ``'k_small'``, ``'violation'``, ``'q_min_high'`` (soft-bounded LRF); ``'clipped_below_b1'``, ``'clipped_band'``, ``'l_penalized'``,
         ``'kl_negative'``, ``'q_min_high'`` (Bounded LRF); ``'rank2_adds_bend'``, ``'lowq_upturn'``, ``'components_degenerate'``, ``'extensibility_unavailable'``
         (both methods, from the comparison with rank 1 in ``rank2_report()``, molass-library#435); ``'truncated_end'``, ``'truncated_start'`` (the peak is cut by the data
-        boundary, molass-library#436); ``'uncertainty_not_informative'`` (the propagated error of the corrected profile is as large as the profile in the Guinier region, or not finite, molass-library#440).
+        boundary, molass-library#436); ``'uncertainty_not_informative'`` (the propagated error of the corrected profile is as large as the profile in the Guinier region, or not finite, molass-library#440);
+        ``'second_direction_not_c2'`` (the verdict of ``second_direction_report`` for the peak window of a rank-2 component is ``'not_c2'`` or ``'unclear'``: the extra signal is more likely a second species or a composition
+        change than an interparticle effect, molass-library#487).
     text : str
         The library's own text, the one of the ``UserWarning`` (technical).
     plain : str

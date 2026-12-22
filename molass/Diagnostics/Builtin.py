@@ -69,7 +69,8 @@ def _rg_info_run(decomp):
             heads.append(Headline(f"Rg {info['Rg']:.1f} A without a Guinier window", info['component']))
         else:
             low = ", low score" if info['low_score'] else ""
-            heads.append(Headline(f"Rg {info['Rg']:.1f} A from q {info['min_q']:.4f}-{info['max_q']:.4f} (index {info['start']}, q*Rg {info['qrg_max']:.2f}{low})", info['component']))
+            rank1 = "" if info['rank'] != 2 else f"; rank 1: {info['rg_rank1']:.1f} A"
+            heads.append(Headline(f"Rg {info['Rg']:.1f} A from q {info['min_q']:.4f}-{info['max_q']:.4f} (index {info['start']}, q*Rg {info['qrg_max']:.2f}{low}){rank1}", info['component']))
     return heads
 
 
