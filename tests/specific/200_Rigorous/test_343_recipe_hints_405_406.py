@@ -107,3 +107,21 @@ def test_a_sibling_fork_with_other_hints_needs_no_finished_job_and_records_the_c
         plan_fork(source, new, model="grm", decomp_params={"proportions": [1]}, info=held)
     with pytest.raises(ValueError, match="another start"):
         plan_fork(source, new, seed="best", decomp_params={"proportions": [1]}, info=held)
+
+
+def test_a_fork_that_changes_the_number_of_components_drops_the_per_component_entries_of_the_recipe(tmp_path):
+    """molass-library#492: ``fronting`` and ``xr_ranks`` of the source belong to its number of components."""
+    from molass.Rigorous.ForkAnalysis import plan_fork
+    trimmed = _trimmed()
+    recipe = dict(RECIPE, decomp_params={"proportions": [1, 1]}, fronting=[True, True], xr_ranks=[1, 1])
+    source = _source(tmp_path, recipe)
+    held = SimpleNamespace(recipe=recipe, trimmed=trimmed, decomp=None, result=None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fewer = plan_fork(source, str(tmp_path / "analysis-B"), decomp_params={"num_components": 1, "proportions": [1]}, info=held)
+        same = plan_fork(source, str(tmp_path / "analysis-C"), decomp_params={"proportions": [1, 3]}, info=held)
+    assert fewer.decomposition.num_components == 1
+    assert "fronting" not in fewer.recipe and "xr_ranks" not in fewer.recipe
+    assert fewer.recipe["forked_changes"]["dropped_per_component"] == ["fronting", "xr_ranks"]
+    assert same.recipe["fronting"] == [True, True] and same.recipe["xr_ranks"] == [1, 1]            # the number is unchanged: they stay
+    assert "dropped_per_component" not in same.recipe["forked_changes"]

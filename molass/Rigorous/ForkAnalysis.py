@@ -259,10 +259,17 @@ def plan_fork(source_folder, new_folder, model=None, seed='auto', jobid='best', 
         recipe['decomp_params'] = merge_decomp_params(old_hints, {k: v for k, v in decomp_params.items() if k != 'num_components'})
         if decomp_params.get('num_components') is not None:
             recipe['num_components'] = int(decomp_params['num_components'])
+        # fronting and xr_ranks have one entry per component: those of another number of components are dropped (molass-library#492)
+        dropped = [key for key in ('fronting', 'xr_ranks')
+                   if isinstance(recipe.get(key), (list, tuple)) and len(recipe[key]) != recipe.get('num_components', len(recipe[key]))]
+        for key in dropped:
+            recipe.pop(key)
         # what differs from the source, so that the folder says it (#405)
         recipe['forked_changes'] = {'decomp_params': {
             key: {'from': old_hints.get(key), 'to': recipe['decomp_params'].get(key)}
             for key in sorted(set(old_hints) | set(recipe['decomp_params'])) if old_hints.get(key) != recipe['decomp_params'].get(key)}}
+        if dropped:
+            recipe['forked_changes']['dropped_per_component'] = dropped
     recipe['model'] = target
     recipe['forked_from'] = source_folder
     method_name = (method or recipe.get('method') or 'bh')

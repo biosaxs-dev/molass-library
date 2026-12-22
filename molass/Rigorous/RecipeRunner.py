@@ -223,6 +223,11 @@ def _rebuild_decomposition_from_recipe(analysis_folder, in_folder=None, progress
     if hints and hints.get('num_components') is not None:
         n_components = int(hints['num_components'])
     decomp_params['num_components'] = n_components
+    # per-component entries of the recipe belong to the number of components it was written for: after a hint that changes the number they are
+    # dropped (the caller's fronting= / update_xr_ranks set them for the new number, molass-library#492)
+    dropped = [key for key in ('fronting', 'xr_ranks') if isinstance(recipe.get(key), (list, tuple)) and len(recipe[key]) != n_components]
+    if dropped:
+        recipe = {k: v for k, v in recipe.items() if k not in dropped}
     if 'molass_version' not in recipe and 'proportions' in decomp_params:
         # Recipes written before molass_version/rg_order_weight were recorded (#299)
         # were created when the quick proportional fit had no Rg-order term (#295):
