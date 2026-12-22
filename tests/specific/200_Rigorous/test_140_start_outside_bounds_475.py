@@ -41,6 +41,25 @@ def test_the_edm_bound_of_a_follows_the_start():
     assert small.get_xr_per_comp_bounds(np.array([[1.63, 0.0, 0.3], [0.5, 0.0, 0.1]]))[0][1] == 5.0   # the usual start keeps the cap
 
 
+def test_the_edm_bound_of_c_inj_follows_a_start_outside_the_usual_bounds():
+    """molass-library#477: a c_inj of 9.4 (OAGI_INTERPARTICLE, EDM default estimate) above the cap 5.0, and 0.05 below the floor of a start with a component 50 times larger."""
+    EdmParams = pytest.importorskip("molass_legacy.ModelParams.EdmParams").EdmParams
+    usual = EdmParams(3).get_xr_per_comp_bounds(np.array([[1.63, 0.0, 0.3], [0.5, 0.0, 0.1]]))
+    assert usual[2] == (0.3 * 0.02, 0.6) and usual[5] == (0.3 * 0.02, 0.6)            # the usual start keeps the usual bounds
+
+    start = np.array([[1.0, 0.0, 9.37], [1.0, 0.0, 0.3]])
+    p = EdmParams(3)
+    bounds = p.get_xr_per_comp_bounds(start)
+    assert bounds[2][0] <= 9.37 <= bounds[2][1]                                         # above the cap 5.0 before
+    assert bounds[5][0] <= 0.3 <= bounds[5][1]
+    moved = p.get_xr_per_comp_bounds(np.array([[1.0, 0.0, 6.0], [1.0, 0.0, 0.3]]))      # a later x: the bound of the first call is kept, never narrowed
+    assert moved[2][1] >= bounds[2][1] and moved[2][0] <= 6.0
+
+    weak = np.array([[1.0, 0.0, 4.8], [1.0, 0.0, 0.05]])
+    weak_bounds = EdmParams(3).get_xr_per_comp_bounds(weak)
+    assert weak_bounds[5][0] <= 0.05 <= weak_bounds[5][1] and weak_bounds[2][0] == 4.8 * 0.02    # the weak component's floor follows its start, the strong one is unchanged
+
+
 class _FakeEghOptimizer:
     """One component (H, mu, sigma, tau), 1 baseline, 1 Rg, 2 mapping, 1 UV scale, 1 UV baseline, 2 range, 6 EGH model parameters."""
     sizes = ((1, 4), (1,), (1,), (2,), (1,), (1,), (2,), (6,))
