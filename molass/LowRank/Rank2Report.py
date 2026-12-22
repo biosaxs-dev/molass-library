@@ -327,8 +327,11 @@ def build_rank2_report(decomp):
         entry['impact'] = dict(rg=rg_changes, shape=None if rg_region is None else profile_shape_change(xr.qv, P[:, k], P1[:, k], rg_region))
         if windows is not None:
             first = rg_changes[0] if rg_changes else None
-            entry['findings'] = _second_direction_finding(decomp, windows[k], None if first is None else first['uncorrected'],
-                                                          None if first is None else first['corrected']) + entry['findings']
+            n_own = len(entry['warnings'])                   # the findings behind the UserWarning of the LRF stay first (molass-library#423)
+            entry['findings'] = (entry['findings'][:n_own]
+                                 + _second_direction_finding(decomp, windows[k], None if first is None else first['uncorrected'],
+                                                             None if first is None else first['corrected'])
+                                 + entry['findings'][n_own:])
         entry['uncertainty'] = uncertainty_summary(xr.qv, P[:, k], Pe[:, k] if Pe is not None else None, rg_region, curves[k], _M, sum(ranks))
         entry['findings'] = entry['findings'] + uncertainty_findings(entry['uncertainty'])
         report[k] = entry
