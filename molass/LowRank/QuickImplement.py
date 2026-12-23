@@ -132,6 +132,64 @@ def warn_on_implausible_component_rg(ssd, decomposition):
         f"proportions): try proportions=[1]*k or a different num_components.",
         UserWarning, stacklevel=4)
 
+
+def component_health_findings(decomposition):
+    """One-argument component-health findings for quick and rigorous decompositions (molass-library#494).
+
+    Returns ``(component_index, text)`` pairs.  The check is deliberately non-raising and
+    may be used by ``AnalysisInfo.diagnose()`` and the diagnostics menu.
+    """
+    try:
+        ssd = getattr(decomposition, 'ssd', None)
+        xr_icurve = getattr(decomposition, 'xr_icurve', None)
+        span = data_rg_range(ssd, xr_icurve) if ssd is not None and xr_icurve is not None else None
+    except Exception:
+        span = None
+
+    try:
+        shares = [float(p) for p in decomposition.get_proportions()]
+    except Exception:
+        shares = []
+
+    findings = []
+    try:
+        components = decomposition.get_xr_components()
+    except Exception:
+        return findings
+
+    for k, component in enumerate(components):
+        flags = []
+        rg = None
+        try:
+            rg = component.get_guinier_object().Rg
+        except Exception:
+            pass
+        if rg is None or not np.isfinite(rg) or rg <= 0:
+            flags.append("no Guinier Rg")
+        elif span is not None and not (RG_LOWER_FACTOR*span[0] <= float(rg) <= RG_UPPER_FACTOR*span[1]):
+            flags.append(f"implausible Rg={float(rg):.1f} A")
+
+        try:
+            x, y = component.get_xy()
+            x = np.asarray(x, dtype=float)
+            y = np.asarray(y, dtype=float)
+            if len(y) >= 2 and np.isfinite(y).any():
+                top = int(np.nanargmax(y))
+                if top == 0:
+                    flags.append("apex at the first frame")
+                elif top == len(y) - 1:
+                    flags.append("apex at the last frame")
+        except Exception:
+            pass
+
+        if not flags:
+            continue
+        share = shares[k] if k < len(shares) else None
+        share_text = "" if share is None else f", area share={share:.1%}"
+        data_text = "" if span is None else f", data Rg={span[0]:.0f}-{span[1]:.0f} A"
+        findings.append((k, f"component {k}: " + "; ".join(flags) + share_text + data_text))
+    return findings
+
 def warn_on_suspicious_components(requested, xr_ccurves, allow_negative=False):
     """Warn (molass-library#321) when the result silently differs from what was asked for.
 

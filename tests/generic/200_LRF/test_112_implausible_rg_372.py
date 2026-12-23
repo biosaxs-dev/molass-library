@@ -76,3 +76,29 @@ def test_resolved_species_do_not_warn():
         warnings.simplefilter("always")
         ssd.quick_decomposition(num_components=3, proportions=[1]*3)
     assert _implausible_messages(rec) == []
+
+
+def test_rigorous_component_health_reports_implausible_rg_and_edge_apex(monkeypatch):
+    from molass.LowRank import QuickImplement
+
+    class _CurveComponent(_Component):
+        def get_xy(self):
+            return np.array([0.0, 1.0, 2.0]), np.array([9.3, 1.0, 0.2])
+
+    class _HealthDecomposition:
+        ssd = object()
+        xr_icurve = object()
+
+        def get_xr_components(self):
+            return [_CurveComponent(9.3)]
+
+        def get_proportions(self):
+            return np.array([0.012])
+
+    monkeypatch.setattr(QuickImplement, "data_rg_range", lambda ssd, icurve: (24.0, 25.0))
+    findings = QuickImplement.component_health_findings(_HealthDecomposition())
+    assert len(findings) == 1
+    text = findings[0][1]
+    assert "implausible Rg=9.3 A" in text
+    assert "apex at the first frame" in text
+    assert "area share=1.2%" in text

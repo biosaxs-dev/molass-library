@@ -79,6 +79,20 @@ register(Diagnostic(
     calls=lambda decomp: ["decomp.get_rg_info()"], run=_rg_info_run, cost="fast"))
 
 
+def _component_health_run(decomp):
+    from molass.LowRank.QuickImplement import component_health_findings
+    findings = component_health_findings(decomp)
+    if not findings:
+        return [Headline("no implausible Rg or boundary apex was found")]
+    return [Headline(text, k, False) for k, text in findings]
+
+
+register(Diagnostic(
+    'component_health', 'decomposition', "implausible component Rg or a component apex at the first or last frame",
+    calls=lambda decomp: ["decomp.get_rg_info()", "decomp.get_proportions()"],
+    run=_component_health_run, cost="fast"))
+
+
 def _bound_report_run(decomp):
     report = decomp.bound_report()
     return [Headline(str(report).splitlines()[0] if report else "nothing is on a bound")]

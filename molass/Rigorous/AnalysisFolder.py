@@ -205,6 +205,11 @@ class AnalysisInfo(AnalysisStatus):
         if self.result is None:
             return ["result: none yet (no job has a real result)"]
         lines = [f"result: job {self.jobid}, fv={self.fv:.4f}, sv={self.sv:.2f}"]
+        try:
+            lines.append("area shares of the components: " + ", ".join(
+                f"{float(p):.3f}" for p in self.result.get_proportions()))
+        except Exception:
+            pass
         skews = self.component_skewness
         if skews is not None:
             lines.append("component skewness (negative = fronting): " + ", ".join(f"{s:.2f}" for s in skews))
@@ -215,6 +220,22 @@ class AnalysisInfo(AnalysisStatus):
         if report:
             lines.extend("on a bound: " + line for line in report.lines())
         return lines
+
+    def diagnose(self, stalled_after=3, nonfinite_fraction=0.1, tol=1e-3):
+        """Extend the file-only run diagnosis with component-health findings (molass-library#494)."""
+        findings = super().diagnose(
+            stalled_after=stalled_after,
+            nonfinite_fraction=nonfinite_fraction,
+            tol=tol,
+        )
+        if self.result is not None:
+            try:
+                from molass.LowRank.QuickImplement import component_health_findings
+                for _, text in component_health_findings(self.result):
+                    findings.append(text)
+            except Exception:
+                pass
+        return findings
 
     def to_summary_dict(self, include=()):
         """Return a JSON-ready result summary, optionally including derived curves.
