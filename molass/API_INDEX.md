@@ -1,6 +1,6 @@
 # molass API index (generated)
 
-Generated from the docstrings (`Use when:` lines) by `python -m molass.api.build`: do not edit. 41 of 952 documented public names have a `Use when:` line and are listed here; search all of them with `molass.api.find("what you want to do")` or `python -m molass.api "what you want to do"`.
+Generated from the docstrings (`Use when:` lines) by `python -m molass.api.build`: do not edit. 46 of 956 documented public names have a `Use when:` line and are listed here; search all of them with `molass.api.find("what you want to do")` or `python -m molass.api "what you want to do"`.
 
 ## molass
 
@@ -32,6 +32,8 @@ Generated from the docstrings (`Use when:` lines) by `python -m molass.api.build
 
 ## molass.LowRank
 
+- **a rank-2 (interparticle) correction is to be trusted only if the low-q change is a function of the concentration, not of time.**: `c_dependence(qv, M, E, window)` in `molass.LowRank.CDependence`. Test whether the low-q change over the frames of ``window`` (column indices ``(start, stop)``) follows the concentration.
+- **you want to see directly how the Rg depends on the concentration inside a peak (molass-library#476).**: `rg_against_c(qv, M, E, window)` in `molass.LowRank.CDependence`. The apparent Rg of the frames of a peak, binned by concentration (both flanks pooled), with the value extrapolated to c = 0.
 - **you need the Guinier fit object (Rg, I0, window, ``describe()``) of each component.**: `Decomposition.get_guinier_objects(debug=False)` in `molass.LowRank.Decomposition`. Get the list of Guinier objects for the XR components. See also: get_rgs, get_rg_info.
 - **you need the Rg of each component.**: `Decomposition.get_rgs()` in `molass.LowRank.Decomposition`. Get the list of Rg values for the XR components. See also: get_rg_info, get_guinier_objects.
 - **you need the Guinier window (q range, indices, q*Rg) behind the Rg of a component, or the Rg of a data set and of its simulation disagree.** (#488): `Decomposition.get_rg_info()` in `molass.LowRank.Decomposition`. The Guinier window behind each Rg of :meth:`get_rgs`, per component and at the current ranks (#488). See also: get_rgs, rank2_report.
@@ -50,6 +52,12 @@ Generated from the docstrings (`Use when:` lines) by `python -m molass.api.build
 - **you need the pair distance distribution P(r) or Dmax of the components.** (#200): `Decomposition.get_pr(component=None, dmax=None, clean_up=True)` in `molass.LowRank.Decomposition`. The pair distance distribution P(r) of the components (molass-library#200).
 - **you want a physics-aware elution model (EDM, SDM, LKM, GRM) for the components instead of the EGH curves.**: `Decomposition.upgrade(model, *, rgcurve=None, model_params=None, match_curves=False, debug=False, **kwargs)` in `molass.LowRank.Decomposition`. Upgrade the decomposition to a physics-aware column model (SDM, EDM, LKM or GRM).
 - **you want to refine the decomposition with the rigorous optimizer (minutes to hours), from the current parameters.**: `Decomposition.optimize_rigorously(rgcurve=None, analysis_folder=None, method='BH', niter=20, frozen_components=None, free_components=None, frozen_param_groups=None, trimmed_ssd=None, clear_jobs=True, function_code=None, in_process=False, monitor=True, async_=True, progress='dashboard', max_trials=0, debug=False, _dry_run=False, dry_run=False, ns_narrow_bounds=True, ns_adaptive_nsteps=False, ns_nsteps=None, seed_params=None, seed_source=None, constraints=None, pipeline_recipe=None, fronting=None, note=None, num_jobs=1, on_round_start=None, stop_check=None, seed=1234, threads=None, **kwargs)` in `molass.LowRank.Decomposition`. Perform a rigorous decomposition. See also: RunInfo.get_score_breakdown, RunInfo.is_alive, RunInfo.is_done, RunInfo.wait_until_done, RunInfo.wait, RunInfo.load_best.
+- **you want to know whether a decomposition holds a degenerate (ghost) component: an implausible Rg or an apex at the data edge.** (#494): `component_health_findings(decomposition)` in `molass.LowRank.QuickImplement`. Component-health findings of a quick or rigorous decomposition (molass-library#494).
+
+## molass.Rigorous
+
+- **you want to know whether a finished rigorous run can be trusted, including ghost components in its result.** (#353, #494): `AnalysisInfo.diagnose(stalled_after=3, nonfinite_fraction=0.1, tol=0.001)` in `molass.Rigorous.AnalysisFolder`. Warnings about the run and about its result (molass-library#353, #494).
+- **you want to know which parameters of a rigorous start or result are on, or outside, the optimizer's bounds, by name.**: `rigorous_bound_report(optimizer, params, model=None, bounds=None, rel_tol=REL_TOL, label='', min_violation=0.0)` in `molass.Rigorous.RigorousBounds`. Report the parameters of ``params`` that are on or outside the bounds of ``optimizer``.
 
 ## molass.SAXS
 

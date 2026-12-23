@@ -10,6 +10,8 @@
     ``rigorous_bound_report(optimizer, params)`` is the function; ``AnalysisInfo.rigorous_bound_report()`` builds the optimizer of an analysis
     folder (slow: it is the setup of a run) and checks the best result and the start of its best job.
 """
+import re
+
 import numpy as np
 
 REL_TOL = 1e-3      # within this fraction of the width of the bounds counts as on the bound
@@ -27,6 +29,24 @@ FIXED_NAMES = {
     "mapping": ("mapping slope", "mapping intercept"),
     "mappable_range": ("mappable range start", "mappable range end"),
 }
+COLUMN_MODELS = ("sdm", "lkm", "grm")      # one height per component; the column parameters are named by the legacy optimizer
+
+
+def _readable(latex):
+    """``'$k_{MT,0}$'`` (legacy, components counted from 0) -> ``'k_MT of component 1'``; ``'$D_{eff}$'`` -> ``'D_eff'``."""
+    s = latex.replace("$", "").replace("\\", "")
+    m = re.fullmatch(r"(R|k)_\{?(?:(MT|ext),)?(\d+)\}?", s)
+    if m:
+        return f"{'R' if m[1] == 'R' else 'k_' + str(m[2])} of component {int(m[3]) + 1}"
+    return s.replace("{", "").replace("}", "")
+
+
+def _legacy_names(optimizer, n):
+    try:
+        names = [str(s) for s in optimizer.get_parameter_names()]
+    except Exception:
+        return None
+    return names if len(names) == n else None
 
 
 def parameter_names(optimizer, params, model=None):
@@ -39,6 +59,7 @@ def parameter_names(optimizer, params, model=None):
     if pieces is None or sum(np.size(p) for p in pieces) != n:
         return [dict(index=i, group="parameters", name=f"parameter #{i}") for i in range(n)]
     model = (model or "").lower()
+    legacy = _legacy_names(optimizer, n) if model in COLUMN_MODELS else None
     names, i = [], 0
     for g, piece in enumerate(pieces):
         piece = np.asarray(piece)
@@ -52,6 +73,8 @@ def parameter_names(optimizer, params, model=None):
             elif group == "xr_params" and piece.ndim == 2:
                 comp, el = divmod(j, piece.shape[1])
                 name = f"elution parameter {el} of component {comp + 1}"
+            elif group == "xr_params" and model in COLUMN_MODELS and piece.ndim == 1:
+                name = f"height of component {j + 1}"
             elif group == "rg_params":
                 name = f"Rg of component {j + 1}"
             elif group == "uv_params":
@@ -64,6 +87,8 @@ def parameter_names(optimizer, params, model=None):
                 name = f"UV baseline parameter {j}"
             elif group == "model_params" and model in TAIL_NAMES and j < len(TAIL_NAMES[model]):
                 name = TAIL_NAMES[model][j]
+            elif group == "model_params" and legacy is not None:
+                name = _readable(legacy[i])
             else:
                 name = f"{group} {j}"
             names.append(dict(index=i, group=group, name=name))
@@ -111,8 +136,10 @@ class RigorousBoundReport:
     __repr__ = __str__
 
 
-def rigorous_bound_report(optimizer, params, model=None, bounds=None, rel_tol=REL_TOL, label=""):
+def rigorous_bound_report(optimizer, params, model=None, bounds=None, rel_tol=REL_TOL, label="", min_violation=0.0):
     """Report the parameters of ``params`` that are on or outside the bounds of ``optimizer``.
+
+    Use when: you want to know which parameters of a rigorous start or result are on, or outside, the optimizer's bounds, by name.
 
     Parameters
     ----------
@@ -121,10 +148,13 @@ def rigorous_bound_report(optimizer, params, model=None, bounds=None, rel_tol=RE
     params : array-like
         The parameter vector (a start, or the best parameters of a job).
     model : str, optional
-        ``'egh'`` or ``'edm'`` name the elution and the model parameters; other models get generic names for them.
+        ``'egh'``, ``'edm'``, ``'sdm'``, ``'lkm'`` or ``'grm'`` name the elution and the model parameters; others get generic names for them.
     bounds : array-like of shape (n, 2), optional
     rel_tol : float, optional
         A parameter within ``rel_tol`` of the width of its bounds from a bound is reported as on it.
+    min_violation : float, optional
+        Drop a parameter that is outside its bounds by no more than this fraction of their width (``0.01`` is what the warning before a run uses,
+        :data:`molass.Rigorous.StartBounds.MATERIAL`). Parameters on a bound are kept. Default 0: every violation is listed.
     """
     x = np.asarray(params, dtype=float)
     b = np.asarray(optimizer.real_bounds if bounds is None else bounds, dtype=float)
@@ -144,6 +174,8 @@ def rigorous_bound_report(optimizer, params, model=None, bounds=None, rel_tol=RE
         elif v >= hi - tol:
             side = "upper"
         else:
+            continue
+        if side in ("below", "above") and np.isfinite(hi - lo) and hi > lo and max(lo - v, v - hi) <= min_violation * (hi - lo):
             continue
         entries.append(dict(index=i, name=names[i]["name"], group=names[i]["group"], value=float(v), lower=lo, upper=hi, side=side))
     return RigorousBoundReport(entries, len(x), label=label)

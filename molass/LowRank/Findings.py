@@ -20,7 +20,8 @@ class Finding:
         (both methods, from the comparison with rank 1 in ``rank2_report()``, molass-library#435); ``'truncated_end'``, ``'truncated_start'`` (the peak is cut by the data
         boundary, molass-library#436); ``'uncertainty_not_informative'`` (the propagated error of the corrected profile is as large as the profile in the Guinier region, or not finite, molass-library#440);
         ``'second_direction_not_c2'`` (the verdict of ``second_direction_report`` for the peak window of a rank-2 component is ``'not_c2'`` or ``'unclear'``: the extra signal is more likely a second species or a composition
-        change than an interparticle effect, molass-library#487).
+        change than an interparticle effect, molass-library#487); ``'c_dependence_loop'`` (the lowest q follows the time, or differs between the rise and the fall of the peak, so it is not a
+        function of the concentration as a c^2 term is, molass-library#476).
     text : str
         The library's own text, the one of the ``UserWarning`` (technical).
     plain : str

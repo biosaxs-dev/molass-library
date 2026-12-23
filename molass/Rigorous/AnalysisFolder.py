@@ -169,12 +169,13 @@ class AnalysisInfo(AnalysisStatus):
         flags = (self.recipe or {}).get('fronting')
         return bound_report(self.result, fronting_flags=flags)
 
-    def rigorous_bound_report(self, start=True):
+    def rigorous_bound_report(self, start=True, min_violation=0.0):
         """The parameters on or outside a bound of the **optimizer** (every parameter, with names), for the best result and the start of its job (molass-library#470, #475).
 
         Slow: it builds the optimizer of the run (the setup of a run, a minute or more). The bounds are those the run used: the optimizer is prepared
         at the ``init_params.txt`` of the job. Returns a :class:`~molass.Rigorous.RigorousBounds.RigorousBoundReport` of the result, its ``.start``
-        the report of the start (``start=False`` skips it), or ``None`` without a result. See also :meth:`bound_report` (the bounds the library sets,
+        the report of the start (``start=False`` skips it), or ``None`` without a result. ``min_violation=0.01`` leaves out parameters that are
+        outside their bounds by 1 % of the width or less. See also :meth:`bound_report` (the bounds the library sets,
         quick, with what the data remainder wants).
         """
         if self.result is None:
@@ -196,9 +197,9 @@ class AnalysisInfo(AnalysisStatus):
         best = getattr(self.result, '_rigorous_params', None)
         if best is None:
             return None
-        report = rigorous_bound_report(optimizer, best, model=model, label=f"result of job {self.jobid}")
+        report = rigorous_bound_report(optimizer, best, model=model, label=f"result of job {self.jobid}", min_violation=min_violation)
         if start and x_start is not None:
-            report.start = rigorous_bound_report(optimizer, x_start, model=model, label=f"start of job {self.jobid}")
+            report.start = rigorous_bound_report(optimizer, x_start, model=model, label=f"start of job {self.jobid}", min_violation=min_violation)
         return report
 
     def _result_lines(self):
@@ -222,7 +223,13 @@ class AnalysisInfo(AnalysisStatus):
         return lines
 
     def diagnose(self, stalled_after=3, nonfinite_fraction=0.1, tol=1e-3):
-        """Extend the file-only run diagnosis with component-health findings (molass-library#494)."""
+        """Warnings about the run and about its result (molass-library#353, #494).
+
+        Use when: you want to know whether a finished rigorous run can be trusted, including ghost components in its result.
+
+        The findings of :meth:`AnalysisStatus.diagnose` (same parameters), then those of the result: a component with an implausible Rg
+        or an apex at the first or last frame.
+        """
         findings = super().diagnose(
             stalled_after=stalled_after,
             nonfinite_fraction=nonfinite_fraction,

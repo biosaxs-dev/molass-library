@@ -39,6 +39,26 @@ def test_names_follow_the_layout_of_the_vector():
     assert names[-4:] == ["t0", "u", "e", "Dz"]
 
 
+def test_column_models_are_named_and_small_violations_can_be_left_out():
+    class FakeGrmOptimizer(FakeEdmOptimizer):
+        sizes = ((2,), (2,), (2,), (2,), (2,), (3,), (2,), (9,))      # heights ..., then Pe t0 R_p D_eff c_inj and R, k_ext per component
+
+        def get_parameter_names(self):
+            return ["$h_0$", "$h_1$"] + ["x"] * 13 + ["$Pe$", "$t_0$", "$R_p$", "$D_{eff}$", "$c_{inj}$", "$R_0$", "$k_{ext,0}$", "$R_1$", "$k_{ext,1}$"]
+
+    opt = FakeGrmOptimizer(_bounds(24))
+    names = [p["name"] for p in parameter_names(opt, np.zeros(24), model="grm")]
+    assert names[:2] == ["height of component 1", "height of component 2"]
+    assert names[-9:] == ["Pe", "t_0", "R_p", "D_eff", "c_inj", "R of component 1", "k_ext of component 1", "R of component 2", "k_ext of component 2"]
+
+    x = np.full(24, 5.0)
+    x[0], x[1], x[2] = 10.05, 12.0, 0.0                    # 0.5 % above, 20 % above, on the lower bound (bounds 0 to 10)
+    every = rigorous_bound_report(opt, x, model="grm")
+    material = rigorous_bound_report(opt, x, model="grm", min_violation=0.01)
+    assert [e["side"] for e in every.entries] == ["above", "above", "lower"]
+    assert [e["name"] for e in material.entries] == ["height of component 2", names[2]]
+
+
 def test_parameters_on_or_outside_the_bounds_are_named():
     opt = FakeEdmOptimizer(_bounds())
     x = np.full(23, 5.0)

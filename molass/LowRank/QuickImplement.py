@@ -136,6 +136,8 @@ def warn_on_implausible_component_rg(ssd, decomposition):
 def component_health_findings(decomposition):
     """Component-health findings of a quick or rigorous decomposition (molass-library#494).
 
+    Use when: you want to know whether a decomposition holds a degenerate (ghost) component: an implausible Rg or an apex at the data edge.
+
     Returns ``(component_index, text)`` pairs (the text does not name the component). The check never
     raises; ``AnalysisInfo.diagnose()`` and the diagnostics menu use it.
     """

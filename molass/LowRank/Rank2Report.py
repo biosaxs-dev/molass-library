@@ -48,6 +48,14 @@ class Rank2Report(dict):
             lines.append("  lower-q Guinier plot (ln I below q Rg 0.7 against the line from q Rg 0.7-1.2): " + (
                 "could not be compared with rank 1" if ext is None else
                 f"rank 1 {ext['d_rank1']:+.1%} -> corrected {ext['d_corrected']:+.1%} ({ext['status'].replace('_', ' ')})"))
+            cdep = r.get('c_dependence')
+            lines.append("  lowest q against the concentration along the peak: " + (
+                "could not be tested" if cdep is None else
+                f"{cdep['verdict']} (t_c {cdep['t_c']:+.1f}, t_time {cdep['t_time']:+.1f}, rise/fall z {cdep['rise_fall_z']:+.1f}, relative change per unit c {cdep['b']:+.3f})"))
+            vs_c = r.get('rg_against_c')
+            if vs_c and vs_c['bins']:
+                dilute = "" if vs_c['rg_dilute'] is None else f"; extrapolated to c = 0: {vs_c['rg_dilute']:.2f} A (noisy, no error)"
+                lines.append("  Rg against c inside the peak (from the lowest q): " + ", ".join(f"c {b['c']:.2f}: {b['rg']:.2f} A" for b in vs_c['bins']) + dilute)
             lines.append("  impact: Rg " + "; ".join(f"{g['convention']} {g['uncorrected']:.2f} -> {g['corrected']:.2f} A ({g['change_pct']:+.1f} %)" for g in imp['rg']))
             sh = imp['shape']
             if sh is None:
@@ -70,6 +78,9 @@ REGIONS = (("Guinier", 0.0, 1.3), ("mid", 1.3, HIGH_FROM), ("high", HIGH_FROM, n
 BEND_MIN = 0.005         # ln units (0.5 percentage points): the same size as F2_MIN of the rank recommendation; below it the lower-q plot counts as straight
 UPTURN_MIN = 0.01        # the low-q region lies this far (ln units) above the line at rank 1: an upturn
 DEGENERATE_COND = 5.0    # condition number of the unit-norm elution curves from which the components cannot be separated
+C_WINDOW_LEVEL = 0.15    # the frames of a component used by the c-dependence test: its curve above this fraction of the maximum (molass-researcher 70b)
+# findings of the comparison that get_xr_matrices() also warns about; c_dependence_loop is left out: on real data it depends on the trimming (molass-library#476)
+WARNED_CODES = ('rank2_adds_bend', 'lowq_upturn', 'components_degenerate')
 UNCERTAINTY_NOT_INFORMATIVE = 1.0   # Pe / |P| (median in the Guinier region) from which the propagated error is as large as the profile itself (molass-library#440)
 
 
@@ -141,6 +152,28 @@ def extensibility_findings(ext, cond=None):
             check="Treat the overlapping components as one, or compare with a decomposition with fewer components.",
             values=dict(condition_number=float(cond), threshold=DEGENERATE_COND)))
     return out
+
+
+def _c_dependence_findings(cdep):
+    """The finding ``c_dependence_loop`` (molass-library#476) from :func:`molass.LowRank.CDependence.c_dependence`, as a list of zero or one Finding."""
+    from molass.LowRank.Findings import Finding
+    if cdep is None or cdep['verdict'] != 'loop':
+        return []
+    numbers = f"t_time {cdep['t_time']:+.1f}, rise/fall z {cdep['rise_fall_z']:+.1f}, t_c {cdep['t_c']:+.1f}"
+    return [Finding(
+        code='c_dependence_loop',
+        text=f"the low-q change along this peak does not follow the concentration alone ({numbers}): it does not look like a c^2 term",
+        plain="The change at the lowest q along this peak also depends on time or differs between the rise and the fall. That does not look like an "
+              "interparticle (c^2) term: another species or a drift is more likely.",
+        region="the lowest q across the frames of the peak",
+        check="Compare with Ranks = 1 and with a decomposition with one more component; look at the Rg across the peak and at the baseline. The verdict can depend on "
+              "which lowest q are kept: compare with trimmed_copy(small_angle_limit='none').",
+        values=dict(t_c=cdep['t_c'], t_time=cdep['t_time'], rise_fall_z=cdep['rise_fall_z'], b=cdep['b']))]
+
+
+def _elution_condition(curves):
+    """Condition number of the unit-norm elution curves (``None`` for one component)."""
+    return None if len(curves) < 2 else float(np.linalg.cond(curves / np.linalg.norm(curves, axis=1, keepdims=True)))
 
 
 def uncertainty_summary(qv, P, Pe, rg, c, M_denoised, n_directions):
@@ -274,6 +307,7 @@ def truncation_findings(trunc, window, n_frames):
 def build_rank2_report(decomp):
     """Build the :class:`Rank2Report` of a :class:`~molass.LowRank.Decomposition.Decomposition` (see ``Decomposition.rank2_report``)."""
     from molass.Guinier.RgConventions import rg_conventions
+    from molass.LowRank.CDependence import c_dependence, rg_against_c
     from molass.LowRank.LowRankInfo import compute_lowrank_matrices
 
     report = Rank2Report()
@@ -283,11 +317,15 @@ def build_rank2_report(decomp):
         return report
     xr = decomp.xr
     curves = np.array([np.asarray(c.get_xy()[1], float) for c in decomp.xr_ccurves])
-    cond = None if len(curves) < 2 else float(np.linalg.cond(curves / np.linalg.norm(curves, axis=1, keepdims=True)))
+    cond = _elution_condition(curves)
     try:
         trunc, windows = xr.peak_truncation(), decomp.get_component_windows(0.5)
     except Exception:
         trunc, windows = None, None
+    try:
+        c_windows = decomp.get_component_windows(C_WINDOW_LEVEL)
+    except Exception:
+        c_windows = None
     _M, _C, P, Pe = decomp.get_xr_matrices()                              # fills (or reuses the cache of) the diagnostics
     _M1, _C1, P1, Pe1 = compute_lowrank_matrices(xr.M, decomp.xr_ccurves, xr.E, [1] * decomp.num_components)
     method = decomp.rank2_method
@@ -317,8 +355,13 @@ def build_rank2_report(decomp):
                          max_move_in_band=float(info['max_move_in_band']))
         entry['rg_corrected'] = rg_conventions(xr.qv, P[:, k], Pe[:, k] if Pe is not None else None)
         entry['rg_uncorrected'] = rg_conventions(xr.qv, P1[:, k], Pe1[:, k] if Pe1 is not None else None)
+        window = None if c_windows is None else c_windows[k]
         entry['extensibility'] = lower_q_extensibility(xr.qv, P[:, k], P1[:, k])
-        entry['findings'] = info.findings() + extensibility_findings(entry['extensibility'], cond) + (
+        entry['c_dependence'] = None if window is None else c_dependence(xr.qv, xr.M, xr.E, window)
+        entry['rg_against_c'] = None if window is None else rg_against_c(xr.qv, xr.M, xr.E, window)
+        if entry['rg_against_c'] is not None and (entry['c_dependence'] or {}).get('verdict') != 'c-function':
+            entry['rg_against_c'].update(slope=None, rg_dilute=None)           # an extrapolation means nothing unless the change follows c
+        entry['findings'] = info.findings() + extensibility_findings(entry['extensibility'], cond) + _c_dependence_findings(entry['c_dependence']) + (
             [] if trunc is None else truncation_findings(trunc, windows[k], xr.M.shape[1]))
         rg_changes = [dict(convention=name, uncorrected=float(entry['rg_uncorrected'][name]['Rg']), corrected=float(v['Rg']),
                            change_pct=float((v['Rg'] / entry['rg_uncorrected'][name]['Rg'] - 1) * 100))

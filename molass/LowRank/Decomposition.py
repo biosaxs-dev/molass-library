@@ -1483,12 +1483,16 @@ class Decomposition(DidYouMeanMixin):
             ``warn=False`` or when the result is cached; ``findings`` begins with the findings behind these warnings and then adds the ones of the comparison with rank 1. ``K`` is the strength of the best-fitting low-q ratio B/A, **not a detection statistic**: a small K is a warning, a large one is
             not evidence of an effect. Each entry also compares the lower-q Guinier plot with rank 1 (``extensibility``: the departure of ln I below q Rg 0.7 from the line fitted in
             q Rg 0.7-1.2 at rank 1 and corrected, and a ``status``) and its ``findings`` can name ``rank2_adds_bend`` (the correction increases that departure),
-            ``lowq_upturn``, ``components_degenerate`` (nearly collinear elution curves) and ``extensibility_unavailable`` (molass-library#435; thresholds provisional). Not included:
-            the c-regression ("is the low-q change a single-valued function of the concentration?"), which needs the concentration axis of experiment 70.
+            ``lowq_upturn``, ``components_degenerate`` (nearly collinear elution curves) and ``extensibility_unavailable`` (molass-library#435; thresholds provisional).
+            ``c_dependence`` (molass-library#476) says whether the lowest q follows the concentration along the peak (``'c-function'``, as a c^2 term does) or the
+            time (``'loop'``: the finding ``c_dependence_loop``, another species or a drift); ``rg_against_c`` is the Rg of the frames of the peak binned by
+            concentration with its extrapolation to c = 0 (noisy). Limits: a baseline offset above about 5 % passes the test; a minor peak overlapping a neighbour
+            is not reliable (:func:`molass.LowRank.CDependence.c_dependence`).
 
             ``second_direction_not_c2`` (molass-library#487) is the first finding when ``second_direction_report`` of the component's peak window reads ``'not_c2'`` or ``'unclear'``: the extra signal is more
             likely a second species or a composition change than an interparticle effect, and rank 2 then raises the Rg (with a known truth and no c^2 term: +1.4 to +3.0 A). The text gives the Rg with and
-            without the correction; ``get_xr_matrices()`` emits the same text once as a ``UserWarning``.
+            without the correction. ``get_xr_matrices()`` emits one ``UserWarning`` for each of ``second_direction_not_c2``, ``rank2_adds_bend``, ``lowq_upturn`` and
+            ``components_degenerate``, once per decomposition and rank vector. ``c_dependence_loop`` is reported here only: it can depend on which lowest q are kept.
 
         Example
         -------
@@ -1809,22 +1813,30 @@ class Decomposition(DidYouMeanMixin):
             self.guinier_objects = [RgEstimator(np.array([xr.qv, P_[:, i], Pe[:, i]]).T)
                                     for i in range(self.num_components)]
 
-            # Step 2f: say when the second direction of a rank-2 component is not a c^2 term (molass-library#487)
-            self._warn_if_rank2_is_not_c2(ranks)
+            # Step 2f: say when a check of a rank-2 component fails (molass-library#487, #476)
+            self._warn_rank2_checks(ranks, P_)
 
         return XrMatrices(M_, C_, P_, Pe)
 
-    def _rank1_rgs(self):
-        """The Rg of the rank-1 (uncorrected) profile of each component (``nan`` when the Guinier fit failed)."""
+    def _rank1_profiles(self):
+        """``(P, Pe)`` of the rank-1 (uncorrected) profiles of the current elution curves."""
         from molass.LowRank.LowRankInfo import compute_lowrank_matrices
-        from molass.Guinier.RgEstimator import RgEstimator
         xr = self.xr
         _M, _C, P1, Pe1 = compute_lowrank_matrices(xr.M, self.xr_ccurves, xr.E, [1] * self.num_components)
+        return P1, Pe1
+
+    def _rank1_rgs(self, profiles=None):
+        """The Rg of the rank-1 (uncorrected) profile of each component (``nan`` when the Guinier fit failed)."""
+        from molass.Guinier.RgEstimator import RgEstimator
+        xr = self.xr
+        P1, Pe1 = self._rank1_profiles() if profiles is None else profiles
         rgs = [RgEstimator(np.array([xr.qv, P1[:, k], Pe1[:, k]]).T).Rg for k in range(self.num_components)]
         return [float('nan') if rg is None else float(rg) for rg in rgs]
 
-    def _warn_if_rank2_is_not_c2(self, ranks):
-        """One ``UserWarning`` per rank-2 component whose second direction is not a c^2 term (``second_direction_not_c2`` of :meth:`rank2_report`, molass-library#487).
+    def _warn_rank2_checks(self, ranks, P):
+        """One ``UserWarning`` per failed check of a rank-2 component (the findings of :meth:`rank2_report` that need the comparison with rank 1 or the peak,
+        molass-library#487, #476): ``second_direction_not_c2``, ``rank2_adds_bend``, ``lowq_upturn``, ``components_degenerate``. (``c_dependence_loop`` is in
+        ``rank2_report()`` only.)
 
         Once per decomposition and rank vector; not for ``get_xr_matrices(ranks=...)`` (a comparison asked for on purpose, as in ``recommend_ranks``). An advisory
         report never fails the operation it reports on (a result it cannot read is skipped, molass-library#481).
@@ -1836,17 +1848,28 @@ class Decomposition(DidYouMeanMixin):
         if key in warned:
             return
         warned.add(key)
+        rank2 = [k for k, r in enumerate(ranks) if int(r) == 2]
         messages = []
         try:
             from molass.LowRank.Rank2Report import _second_direction_finding
-            windows, rg_before = self.get_component_windows(), self._rank1_rgs()
-            for k, r in enumerate(ranks):
-                if int(r) == 2:
-                    found = _second_direction_finding(self, windows[k], rg_before[k], self.guinier_objects[k].Rg)
-                    if found:
-                        messages.append(f"Rank 2, component {k}: {found[0].text} See decomposition.rank2_report().")
+            profiles = self._rank1_profiles()
+            windows, rg_before = self.get_component_windows(), self._rank1_rgs(profiles)
+            for k in rank2:
+                for found in _second_direction_finding(self, windows[k], rg_before[k], self.guinier_objects[k].Rg):
+                    messages.append(f"Rank 2, component {k}: {found.text} See decomposition.rank2_report().")
         except Exception:
-            return
+            pass
+        try:
+            from molass.LowRank.Rank2Report import lower_q_extensibility, extensibility_findings, _elution_condition, WARNED_CODES
+            P1 = self._rank1_profiles()[0]
+            cond = _elution_condition(np.array([np.asarray(c.get_xy()[1], float) for c in self.xr_ccurves]))
+            for k in rank2:
+                ext = lower_q_extensibility(self.xr.qv, P[:, k], P1[:, k])
+                for found in extensibility_findings(ext, cond):
+                    if found.code in WARNED_CODES:
+                        messages.append(f"Rank 2, component {k}: {found.text}. See decomposition.rank2_report().")
+        except Exception:
+            pass
         for message in messages:
             warnings.warn(message, UserWarning, stacklevel=3)
 

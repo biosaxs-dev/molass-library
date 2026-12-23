@@ -1401,6 +1401,26 @@
    "issues": []
   },
   {
+   "name": "c_dependence",
+   "module": "molass.LowRank.CDependence",
+   "kind": "function",
+   "signature": "qv, M, E, window",
+   "summary": "Test whether the low-q change over the frames of ``window`` (column indices ``(start, stop)``) follows the concentration.",
+   "use_when": "a rank-2 (interparticle) correction is to be trusted only if the low-q change is a function of the concentration, not of time.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "rg_against_c",
+   "module": "molass.LowRank.CDependence",
+   "kind": "function",
+   "signature": "qv, M, E, window",
+   "summary": "The apparent Rg of the frames of a peak, binned by concentration (both flanks pooled), with the value extrapolated to c = 0.",
+   "use_when": "you want to see directly how the Rg depends on the concentration inside a peak (molass-library#476).",
+   "see_also": [],
+   "issues": []
+  },
+  {
    "name": "Component",
    "module": "molass.LowRank.Component",
    "kind": "class",
@@ -3033,6 +3053,18 @@
    "see_also": [],
    "issues": [
     372
+   ]
+  },
+  {
+   "name": "component_health_findings",
+   "module": "molass.LowRank.QuickImplement",
+   "kind": "function",
+   "signature": "decomposition",
+   "summary": "Component-health findings of a quick or rigorous decomposition (molass-library#494).",
+   "use_when": "you want to know whether a decomposition holds a degenerate (ghost) component: an implausible Rg or an apex at the data edge.",
+   "see_also": [],
+   "issues": [
+    494
    ]
   },
   {
@@ -7986,13 +8018,26 @@
    "name": "AnalysisInfo.rigorous_bound_report",
    "module": "molass.Rigorous.AnalysisFolder",
    "kind": "function",
-   "signature": "start=True",
+   "signature": "start=True, min_violation=0.0",
    "summary": "The parameters on or outside a bound of the **optimizer** (every parameter, with names), for the best result and the start of its job (molass-library#470, #475).",
    "use_when": "",
    "see_also": [],
    "issues": [
     470,
     475
+   ]
+  },
+  {
+   "name": "AnalysisInfo.diagnose",
+   "module": "molass.Rigorous.AnalysisFolder",
+   "kind": "function",
+   "signature": "stalled_after=3, nonfinite_fraction=0.1, tol=0.001",
+   "summary": "Warnings about the run and about its result (molass-library#353, #494).",
+   "use_when": "you want to know whether a finished rigorous run can be trusted, including ghost components in its result.",
+   "see_also": [],
+   "issues": [
+    353,
+    494
    ]
   },
   {
@@ -9010,9 +9055,9 @@
    "name": "rigorous_bound_report",
    "module": "molass.Rigorous.RigorousBounds",
    "kind": "function",
-   "signature": "optimizer, params, model=None, bounds=None, rel_tol=REL_TOL, label=''",
+   "signature": "optimizer, params, model=None, bounds=None, rel_tol=REL_TOL, label='', min_violation=0.0",
    "summary": "Report the parameters of ``params`` that are on or outside the bounds of ``optimizer``.",
-   "use_when": "",
+   "use_when": "you want to know which parameters of a rigorous start or result are on, or outside, the optimizer's bounds, by name.",
    "see_also": [],
    "issues": []
   },
