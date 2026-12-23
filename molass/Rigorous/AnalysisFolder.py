@@ -231,8 +231,8 @@ class AnalysisInfo(AnalysisStatus):
         if self.result is not None:
             try:
                 from molass.LowRank.QuickImplement import component_health_findings
-                for _, text in component_health_findings(self.result):
-                    findings.append(text)
+                for k, text in component_health_findings(self.result):
+                    findings.append(f"component {k}: {text}")
             except Exception:
                 pass
         return findings

@@ -22,7 +22,11 @@ def _second_direction_calls(decomp):
 def _second_direction_run(decomp):
     heads = []
     for k, window in enumerate(decomp.get_component_windows()):
-        report = decomp.second_direction_report(frames=window)
+        try:
+            report = decomp.second_direction_report(frames=window)
+        except ValueError as exc:           # e.g. the window of a tiny component: keep the other components
+            heads.append(Headline(f"not evaluated: {exc}", k))
+            continue
         vote = True if report.verdict == 'c2' else False if report.verdict == 'not_c2' else None
         heads.append(Headline(f"{report.verdict} (SNR2 {report['snr2']:.3g})", k, vote))
     return heads
@@ -84,7 +88,8 @@ def _component_health_run(decomp):
     findings = component_health_findings(decomp)
     if not findings:
         return [Headline("no implausible Rg or boundary apex was found")]
-    return [Headline(text, k, False) for k, text in findings]
+    # no rank-2 vote: a degenerate component says nothing about an interparticle effect
+    return [Headline(text, k) for k, text in findings]
 
 
 register(Diagnostic(

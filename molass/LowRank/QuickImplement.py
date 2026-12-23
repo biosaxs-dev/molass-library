@@ -134,10 +134,10 @@ def warn_on_implausible_component_rg(ssd, decomposition):
 
 
 def component_health_findings(decomposition):
-    """One-argument component-health findings for quick and rigorous decompositions (molass-library#494).
+    """Component-health findings of a quick or rigorous decomposition (molass-library#494).
 
-    Returns ``(component_index, text)`` pairs.  The check is deliberately non-raising and
-    may be used by ``AnalysisInfo.diagnose()`` and the diagnostics menu.
+    Returns ``(component_index, text)`` pairs (the text does not name the component). The check never
+    raises; ``AnalysisInfo.diagnose()`` and the diagnostics menu use it.
     """
     try:
         ssd = getattr(decomposition, 'ssd', None)
@@ -187,7 +187,7 @@ def component_health_findings(decomposition):
         share = shares[k] if k < len(shares) else None
         share_text = "" if share is None else f", area share={share:.1%}"
         data_text = "" if span is None else f", data Rg={span[0]:.0f}-{span[1]:.0f} A"
-        findings.append((k, f"component {k}: " + "; ".join(flags) + share_text + data_text))
+        findings.append((k, "; ".join(flags) + share_text + data_text))
     return findings
 
 def warn_on_suspicious_components(requested, xr_ccurves, allow_negative=False):

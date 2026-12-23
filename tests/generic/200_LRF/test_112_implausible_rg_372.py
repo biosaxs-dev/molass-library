@@ -102,3 +102,27 @@ def test_rigorous_component_health_reports_implausible_rg_and_edge_apex(monkeypa
     assert "implausible Rg=9.3 A" in text
     assert "apex at the first frame" in text
     assert "area share=1.2%" in text
+
+    from molass.Diagnostics import Builtin
+    heads = Builtin._component_health_run(_HealthDecomposition())
+    assert [h.supports_rank2 for h in heads] == [None]          # a ghost component is no vote against rank 2
+
+
+def test_a_small_window_does_not_lose_the_second_direction_of_the_other_components():
+    from molass.Diagnostics import Builtin
+
+    class _Report(dict):
+        verdict = 'not_c2'
+
+    class _Decomposition2:
+        def get_component_windows(self):
+            return [(0, 9), (50, 120)]
+
+        def second_direction_report(self, frames):
+            if frames[0] == 0:
+                raise ValueError("the window is too small for the report")
+            return _Report(snr2=7.0)
+
+    heads = Builtin._second_direction_run(_Decomposition2())
+    assert "not evaluated" in heads[0].text and heads[0].supports_rank2 is None
+    assert heads[1].text.startswith("not_c2") and heads[1].supports_rank2 is False
