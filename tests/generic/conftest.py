@@ -78,6 +78,12 @@ SLOW_TESTS = {
 }
 
 
+def pytest_report_header(config):
+    """The versions and the BLAS kernel, so that a failure that differs between machines can be told from a regression (molass-library#386)."""
+    from molass import version_info
+    return str(version_info()).splitlines()
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "fast: runs in seconds on bundled data (see FAST_MODULES); CI runs it on every push")
     config.addinivalue_line("markers", "slow: takes more than 30 s (see SLOW_TESTS); skip with -m 'not slow'")

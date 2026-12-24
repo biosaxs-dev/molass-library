@@ -10,8 +10,9 @@ def test_version_info_of_this_checkout():
     assert info.version == molass.__version__
     assert info.source == 'pyproject'                       # the tests run from a source checkout
     assert os.path.isdir(info.path)
-    assert set(info.to_dict()) == {'version', 'source', 'path', 'metadata_version', 'consistent'}
+    assert set(info.to_dict()) == {'version', 'source', 'path', 'metadata_version', 'consistent', 'blas'}
     assert "molass" in repr(info) and info.version in repr(info)
+    assert "CPU kernel" in info.blas and info.blas in repr(info)        # which kernel numpy's BLAS chose (molass-library#386)
 
 
 def test_version_info_reports_stale_metadata(tmp_path, monkeypatch):

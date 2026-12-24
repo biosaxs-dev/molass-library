@@ -105,22 +105,29 @@ class VersionInfo:
     consistent : bool
         ``True`` unless ``metadata_version`` exists and differs from ``version`` -- with an editable
         install this means the installed metadata is stale (``pip install -e . --no-deps`` refreshes it).
+    blas : str or None
+        The BLAS library and the CPU kernel it selected on this machine (``None`` when ``threadpoolctl`` is missing).
+        Another kernel changes the last bits of linear algebra, and an automatic peak recognition can then end in another
+        solution (molass-library#386).
     """
 
-    def __init__(self, version, source, path, metadata_version):
+    def __init__(self, version, source, path, metadata_version, blas=None):
         self.version = version
         self.source = source
         self.path = path
         self.metadata_version = metadata_version
         self.consistent = metadata_version is None or metadata_version == version
+        self.blas = blas
 
     def to_dict(self):
         return dict(version=self.version, source=self.source, path=self.path,
-                    metadata_version=self.metadata_version, consistent=self.consistent)
+                    metadata_version=self.metadata_version, consistent=self.consistent, blas=self.blas)
 
     def __repr__(self):
         lines = [f"molass {self.version} (from {self.source})", f"  path: {self.path}",
                  f"  installed metadata (pip): {self.metadata_version}"]
+        if self.blas:
+            lines.append(f"  BLAS: {self.blas}")
         if not self.consistent:
             lines.append("  NOTE: the installed metadata differs from the code version; with an editable install "
                          "run `pip install -e <repo> --no-deps` to refresh it (results record the code version).")
@@ -135,7 +142,19 @@ def _version_info_impl(file, package, version):
         metadata_version = importlib.metadata.version(package)
     except importlib.metadata.PackageNotFoundError:
         metadata_version = None
-    return VersionInfo(version, source, pkg_dir, metadata_version)
+    return VersionInfo(version, source, pkg_dir, metadata_version, _blas_description())
+
+
+def _blas_description():
+    """``'openblas 0.3.34, CPU kernel SkylakeX'`` of the BLAS libraries loaded (numpy's and scipy's may differ), or ``None``."""
+    try:
+        import numpy            # noqa: F401  (loads its BLAS)
+        from threadpoolctl import threadpool_info
+        found = [f"{i.get('internal_api')} {i.get('version')}, CPU kernel {i.get('architecture')}"
+                 for i in threadpool_info() if i.get('user_api') == 'blas']
+    except Exception:
+        return None
+    return "; ".join(dict.fromkeys(found)) or None
 
 
 def version_info():

@@ -167,6 +167,17 @@ Give each run its own folder name with the environment variable ``MOLASS_SETTING
 
    $env:MOLASS_SETTINGS_NAME = "job2"; python run_optimization.py
 
+Results that differ between machines
+------------------------------------
+
+The linear algebra library (OpenBLAS) picks its kernels by the CPU, so the last bits of a result differ between machines.
+Where a fit has several local minima this can end in another solution (molass-library#386): for a seeded simulation of a
+continuum, ``quick_decomposition(num_components=3)`` gave component Rg of 32 / 30 / 17 A with one kernel and
+36 / 7 / 18 A with another. With ``proportions=`` or ``xr_peakpositions=`` the five kernels tried gave the same Rg.
+So to compare runs across machines, state those hints (or read the recognition as machine-dependent), and check
+``molass.version_info()``, which names the kernel. To reproduce another machine's kernel, set the environment variable
+``OPENBLAS_CORETYPE`` (for example ``Sandybridge``, ``Haswell``) before Python starts.
+
 Concentration-free mass of components and frames
 ------------------------------------------------
 

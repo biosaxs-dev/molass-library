@@ -34,7 +34,7 @@
    "name": "VersionInfo",
    "module": "molass",
    "kind": "class",
-   "signature": "version, source, path, metadata_version",
+   "signature": "version, source, path, metadata_version, blas=None",
    "summary": "Where ``molass.__version__`` comes from and whether it agrees with the installed metadata.",
    "use_when": "",
    "see_also": [],
