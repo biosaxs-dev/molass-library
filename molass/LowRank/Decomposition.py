@@ -130,6 +130,48 @@ class Decomposition(DidYouMeanMixin):
         # Messages of the last check of an upgrade against its source and the stance (LowRank/Stance.py check_upgrade)
         self.stance_report = []
 
+    def with_ccurves(self, curves):
+        """A copy of this decomposition that uses these XR elution curves, for example the true ones of a simulation (molass-library#489).
+
+        Use when: you want the profiles for concentration curves of your own (the "oracle" curve of a known-truth study).
+
+        Parameters
+        ----------
+        curves : list
+            One per component, each a component curve, an array on ``xr_icurve.x`` (the frames) or a function of the frames. Give them on a
+            common scale (concentrations): their areas are what :meth:`get_proportions` reads.
+
+        Returns
+        -------
+        Decomposition
+            A new decomposition with the same ranks and rank-2 method and empty caches; this one is unchanged. It is for reading profiles
+            and diagnostics: curves that are not an elution model cannot be optimized rigorously.
+
+        Example
+        -------
+        ::
+
+            from molass.Testing import truth_curves
+            d = decomp.with_ccurves(truth_curves(ssd.simulation_truth, decomp.xr_icurve.x))
+            d.set_rank2_method('soft_bounded', refine_c=False)     # keep the true curve as it is in the rank-2 step
+            M, C, P, Pe = d.get_xr_matrices()
+        """
+        from molass.LowRank.ComponentCurve import ComponentCurve, TabulatedCurve
+        if len(curves) != self.num_components:
+            raise ValueError(f"curves must have one entry per component ({self.num_components}), got {len(curves)}")
+        x = np.asarray(self.xr_icurve.x, float)
+        new_curves = []
+        for curve in curves:
+            if not isinstance(curve, ComponentCurve):
+                y = np.asarray(curve(x) if callable(curve) else curve, float)
+                if y.shape != x.shape:
+                    raise ValueError(f"a curve given as values needs one per frame ({len(x)}), got {y.shape}")
+                curve = TabulatedCurve(x, y)
+            new_curves.append(curve)
+        new_decomp = self.copy_with_new_components(new_curves, self.uv_ccurves)
+        new_decomp.method_label = f"{self.method_label} + given curves" if self.method_label else "given curves"
+        return new_decomp
+
     def copy_with_new_components(self, xr_ccurves, uv_ccurves, **kwargs):
         """
         Create a new Decomposition with new component curves.

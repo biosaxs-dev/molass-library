@@ -202,3 +202,44 @@ class ComponentCurve:
             See molass-library issue #209.
         """
         return self.params[0]   # scale in EGH model — override in non-EGH subclasses!
+
+
+class TabulatedCurve(ComponentCurve):
+    """An elution curve given by its values on frames (``x``, ``y``) (molass-library#489).
+
+    Use when: you give a decomposition a concentration curve of your own (``decomp.with_ccurves``).
+
+    Not an elution model: it has no parameters and cannot be optimized rigorously.
+    """
+    PARAM_NAMES = ()
+
+    def __init__(self, x, y):
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        if x.shape != y.shape:
+            raise ValueError("x and y must have the same shape")
+        super().__init__(x, [])
+        self._y = y
+        self.model = 'tabulated'
+
+    def get_y(self, x=None):
+        """The values on the frames ``x`` (linear interpolation, 0 outside; default: the curve's own frames).
+
+        Use when: you read a tabulated elution curve on other frames.
+        """
+        if x is None:
+            return self._y.copy()
+        return np.interp(x, self.x, self._y, left=0.0, right=0.0)
+
+    def get_peak_top_x(self):
+        """The frame of the largest value.
+
+        Use when: you need the peak frame of a tabulated elution curve.
+        """
+        return float(self.x[np.argmax(self._y)])
+
+    def get_scale_param(self):
+        """The largest value (the height).
+
+        Use when: you need the scale of a tabulated elution curve.
+        """
+        return float(self._y.max())

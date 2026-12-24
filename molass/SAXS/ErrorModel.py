@@ -26,6 +26,8 @@
     the number of counts of the strongest frame at the first q point; the sigma returned is in the units of the input and
     can serve as the stated error of the simulated data.
 """
+from typing import NamedTuple
+
 import numpy as np
 
 SYNCHROTRON = dict(scale=100.0, k=4500.0, c=0.85, q_arb=0.2)
@@ -81,6 +83,52 @@ def sedlak_sigma(I, q, scale=100.0, k=4500.0, c=0.85, q_arb=0.2, n_buffer=1):
     var = (np.clip(frames, 0, None)*to_counts + buffer_counts)/(k*q)[:, None]
     sigma = np.sqrt(var)/to_counts
     return sigma if I.ndim == 2 else sigma[:, 0]
+
+
+class SedlakCalibration(NamedTuple):
+    """Result of :func:`calibrate_scale`: ``scale`` for :func:`sedlak_sigma`, and ``ratio`` = stated error / model sigma at that scale per ``q``.
+
+    Use when: you read how far a measured error departs from the model along q.
+    """
+    scale: float
+    q: np.ndarray
+    ratio: np.ndarray
+
+
+def calibrate_scale(I, q, E, q_range=(0.05, 0.30), **kwargs):
+    """The ``scale`` of :func:`sedlak_sigma` at which its sigma matches a measured stated error (molass-library#489).
+
+    Use when: simulated data should have the noise level of a real data set.
+
+    Parameters
+    ----------
+    I, E : array-like, shape (nq,) or (nq, nframes)
+        Measured intensity and its stated error; for a matrix the strongest frame is used.
+    q : array-like, shape (nq,)
+    q_range : tuple, optional
+        The scale is set from the median ratio in this q range (default 0.05-0.30, where the model is validated).
+    **kwargs
+        ``k``, ``c``, ``q_arb``, ``n_buffer`` of :func:`sedlak_sigma`.
+
+    Returns
+    -------
+    SedlakCalibration
+        ``scale``, ``q`` and ``ratio`` (stated error / calibrated sigma at every q: how far the measured error departs from the model
+        away from ``q_range``).
+    """
+    I, q, E = np.asarray(I, float), np.asarray(q, float), np.asarray(E, float)
+    if I.shape != E.shape:
+        raise ValueError("I and E must have the same shape")
+    if I.ndim == 2:
+        j = int(np.argmax(I.sum(axis=0)))
+        I, E = I[:, j], E[:, j]
+    reference = 100.0
+    model = sedlak_sigma(I, q, scale=reference, **kwargs)
+    band = (q >= q_range[0]) & (q <= q_range[1]) & (E > 0) & (model > 0)
+    if not band.any():
+        raise ValueError(f"no point with a positive stated error in q {q_range[0]}-{q_range[1]}")
+    scale = reference / float(np.median(E[band] / model[band])) ** 2       # sigma goes as 1 / sqrt(scale)
+    return SedlakCalibration(scale, q, E / sedlak_sigma(I, q, scale=scale, **kwargs))
 
 
 def add_sedlak_noise(I, q, seed=0, **kwargs):

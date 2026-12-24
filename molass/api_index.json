@@ -1745,6 +1745,48 @@
    "issues": []
   },
   {
+   "name": "TabulatedCurve",
+   "module": "molass.LowRank.ComponentCurve",
+   "kind": "class",
+   "signature": "x, y",
+   "summary": "An elution curve given by its values on frames (``x``, ``y``) (molass-library#489).",
+   "use_when": "you give a decomposition a concentration curve of your own (``decomp.with_ccurves``).",
+   "see_also": [],
+   "issues": [
+    489
+   ]
+  },
+  {
+   "name": "TabulatedCurve.get_y",
+   "module": "molass.LowRank.ComponentCurve",
+   "kind": "function",
+   "signature": "x=None",
+   "summary": "The values on the frames ``x`` (linear interpolation, 0 outside; default: the curve's own frames).",
+   "use_when": "you read a tabulated elution curve on other frames.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "TabulatedCurve.get_peak_top_x",
+   "module": "molass.LowRank.ComponentCurve",
+   "kind": "function",
+   "signature": "",
+   "summary": "The frame of the largest value.",
+   "use_when": "you need the peak frame of a tabulated elution curve.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "TabulatedCurve.get_scale_param",
+   "module": "molass.LowRank.ComponentCurve",
+   "kind": "function",
+   "signature": "",
+   "summary": "The largest value (the height).",
+   "use_when": "you need the scale of a tabulated elution curve.",
+   "see_also": [],
+   "issues": []
+  },
+  {
    "name": "component_quality_scores",
    "module": "molass.LowRank.ComponentReliability",
    "kind": "function",
@@ -1917,6 +1959,18 @@
    "use_when": "",
    "see_also": [],
    "issues": []
+  },
+  {
+   "name": "Decomposition.with_ccurves",
+   "module": "molass.LowRank.Decomposition",
+   "kind": "function",
+   "signature": "curves",
+   "summary": "A copy of this decomposition that uses these XR elution curves, for example the true ones of a simulation (molass-library#489).",
+   "use_when": "you want the profiles for concentration curves of your own (the \"oracle\" curve of a known-truth study).",
+   "see_also": [],
+   "issues": [
+    489
+   ]
   },
   {
    "name": "Decomposition.copy_with_new_components",
@@ -4621,6 +4675,28 @@
    "use_when": "you need a realistic SAXS error (sigma) as a function of intensity and q for a known-truth simulation.",
    "see_also": [],
    "issues": []
+  },
+  {
+   "name": "SedlakCalibration",
+   "module": "molass.SAXS.ErrorModel",
+   "kind": "class",
+   "signature": "",
+   "summary": "Result of :func:`calibrate_scale`: ``scale`` for :func:`sedlak_sigma`, and ``ratio`` = stated error / model sigma at that scale per ``q``.",
+   "use_when": "you read how far a measured error departs from the model along q.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "calibrate_scale",
+   "module": "molass.SAXS.ErrorModel",
+   "kind": "function",
+   "signature": "I, q, E, q_range=(0.05, 0.3), **kwargs",
+   "summary": "The ``scale`` of :func:`sedlak_sigma` at which its sigma matches a measured stated error (molass-library#489).",
+   "use_when": "simulated data should have the noise level of a real data set.",
+   "see_also": [],
+   "issues": [
+    489
+   ]
   },
   {
    "name": "add_sedlak_noise",
@@ -7881,6 +7957,38 @@
    "issues": []
   },
   {
+   "name": "Interaction",
+   "module": "molass.Testing.Simulator",
+   "kind": "class",
+   "signature": "",
+   "summary": "An interparticle interaction for :func:`simulate_ssd` (molass-library#489).",
+   "use_when": "the simulated species need a concentration-dependent structure factor on top of their profiles.",
+   "see_also": [],
+   "issues": [
+    489
+   ]
+  },
+  {
+   "name": "Interaction.eta_peak",
+   "module": "molass.Testing.Simulator",
+   "kind": "function",
+   "signature": "",
+   "summary": "The Percus-Yevick volume fraction whose ``S(0.02) - 1`` equals that of the decoupling form with the same ``K`` and ``R_eff``.",
+   "use_when": "you need the volume fraction that a Percus-Yevick interaction of strength ``K`` stands for.",
+   "see_also": [],
+   "issues": []
+  },
+  {
+   "name": "Interaction.factor",
+   "module": "molass.Testing.Simulator",
+   "kind": "function",
+   "signature": "qv, x",
+   "summary": "``S(q, frame)``, shape ``(len(qv), len(x))``, for the relative concentrations ``x`` (1 at the peak total concentration).",
+   "use_when": "you want the structure factor of this interaction itself.",
+   "see_also": [],
+   "issues": []
+  },
+  {
    "name": "Species",
    "module": "molass.Testing.Simulator",
    "kind": "class",
@@ -7891,11 +7999,35 @@
    "issues": []
   },
   {
+   "name": "Species.from_curve",
+   "module": "molass.Testing.Simulator",
+   "kind": "function",
+   "signature": "curve, rg, amp=1.0, mass=1.0, frames=XR_FRAMES, **kwargs",
+   "summary": "A species whose elution is any curve, for example an EDM or EGH curve fitted to real data (molass-library#489).",
+   "use_when": "a simulated species needs a fronting or tailing elution, not a Gaussian.",
+   "see_also": [],
+   "issues": [
+    489
+   ]
+  },
+  {
+   "name": "truth_curves",
+   "module": "molass.Testing.Simulator",
+   "kind": "function",
+   "signature": "truth, frames",
+   "summary": "The elution curve of every species of a simulation on the XR ``frames``, ordered by their ``center`` (molass-library#489).",
+   "use_when": "you want to give a decomposition the concentration curves the data were simulated with (``decomp.with_ccurves``).",
+   "see_also": [],
+   "issues": [
+    489
+   ]
+  },
+  {
    "name": "clean_signals",
    "module": "molass.Testing.Simulator",
    "kind": "function",
-   "signature": "species, uv_late=0.0, slope=SLOPE, intercept=INTERCEPT, qv=QV, wv=WV, xr_frames=XR_FRAMES, uv_frames=UV_FRAMES",
-   "summary": "The noise-free XR matrix ``I(q, frame)`` and UV matrix ``A(wavelength, frame)``.",
+   "signature": "species, uv_late=0.0, slope=SLOPE, intercept=INTERCEPT, qv=QV, wv=WV, xr_frames=XR_FRAMES, uv_frames=UV_FRAMES, interaction=None",
+   "summary": "The noise-free XR matrix ``I(q, frame)`` and UV matrix ``A(wavelength, frame)``; ``interaction`` (an :class:`Interaction`) acts on XR.",
    "use_when": "",
    "see_also": [],
    "issues": []
@@ -7904,7 +8036,7 @@
    "name": "simulate_ssd",
    "module": "molass.Testing.Simulator",
    "kind": "function",
-   "signature": "species, uv_late=0.0, noise=1.0, seed=0, slope=SLOPE, intercept=INTERCEPT, qv=QV, wv=WV, xr_frames=XR_FRAMES, uv_frames=UV_FRAMES, xr_sigma=None, xr_noise_ratio=None, uv_sigma=None, trimmed=True, xr_error_model=None",
+   "signature": "species, uv_late=0.0, noise=1.0, seed=0, slope=None, intercept=None, qv=None, wv=None, xr_frames=None, uv_frames=None, xr_sigma=None, xr_noise_ratio=None, uv_sigma=None, trimmed=True, xr_error_model=None, interaction=None, like=None",
    "summary": "A SecSaxsData of simulated data with known truth, built with ``SecSaxsData.from_arrays``.",
    "use_when": "you need known-truth simulated SEC-SAXS data (species with chosen Rg, elution and noise) to test a method against the truth.",
    "see_also": [],

@@ -123,6 +123,69 @@ def fold_unfold_shape(rg_fold=20.0, rg_unfold=55.0):
 
 
 @dataclass
+class Interaction:
+    """An interparticle interaction for :func:`simulate_ssd` (molass-library#489).
+
+    Use when: the simulated species need a concentration-dependent structure factor on top of their profiles.
+
+    ``I_i(q, f) = m_i c_i(f) P_i(q) S(q, x_i(f))`` with ``x_i = c_tot(f) / max c_tot`` for ``through='total'`` (every species feels the total
+    concentration, the sum of the elution curves) or ``c_i(f) / max c_tot`` for ``through='own'`` (only its own). ``kind='hard_sphere'`` is the
+    decoupling form ``S = 1 - K x Phi(2 q R_eff)`` (:func:`molass.Testing.hard_sphere_B`); ``kind='percus_yevick'`` uses the Percus-Yevick
+    structure factor of hard spheres of radius ``R_eff`` with volume fraction ``eta_peak() * x``.
+
+    Parameters
+    ----------
+    K : float
+        The strength at the peak total concentration (``S(0) = 1 - K``). Also sets the volume fraction of ``'percus_yevick'``.
+    R_eff : float
+        The effective radius (A); a compact protein of radius of gyration ``rg`` has ``sqrt(5/3) rg``.
+    kind : str, optional
+        ``'hard_sphere'`` (default) or ``'percus_yevick'``.
+    through : str, optional
+        ``'total'`` (default) or ``'own'``.
+    """
+    K: float
+    R_eff: float
+    kind: str = "hard_sphere"
+    through: str = "total"
+    Q_CAL = 0.02
+
+    def __post_init__(self):
+        if self.kind not in ("hard_sphere", "percus_yevick"):
+            raise ValueError(f"unknown kind {self.kind!r}; use 'hard_sphere' or 'percus_yevick'")
+        if self.through not in ("total", "own"):
+            raise ValueError(f"unknown through {self.through!r}; use 'total' or 'own'")
+
+    def eta_peak(self):
+        """The Percus-Yevick volume fraction whose ``S(0.02) - 1`` equals that of the decoupling form with the same ``K`` and ``R_eff``.
+
+        Use when: you need the volume fraction that a Percus-Yevick interaction of strength ``K`` stands for.
+        """
+        from scipy.optimize import brentq
+        from molass.SAXS.Theory.DjKinning1984 import S
+        from molass.SAXS.Theory.SolidSphere import phi
+        q = np.array([self.Q_CAL])
+        target = -self.K * float(phi(q, 2 * self.R_eff)[0])
+        return float(brentq(lambda eta: float(S(q, self.R_eff, eta)[0]) - 1 - target, 1e-9, 0.45))
+
+    def factor(self, qv, x):
+        """``S(q, frame)``, shape ``(len(qv), len(x))``, for the relative concentrations ``x`` (1 at the peak total concentration).
+
+        Use when: you want the structure factor of this interaction itself.
+        """
+        qv, x = np.asarray(qv, float), np.asarray(x, float)
+        if self.kind == "hard_sphere":
+            from molass.Testing.Interparticle import hard_sphere_B
+            return 1 + hard_sphere_B(qv, np.ones_like(qv), self.K, self.R_eff)[:, None] * x[None, :]
+        from molass.SAXS.Theory.DjKinning1984 import S
+        eta = self.eta_peak() * x
+        out = np.ones((len(qv), len(x)))
+        for j in np.flatnonzero(eta > 1e-9):
+            out[:, j] = S(qv, self.R_eff, eta[j])
+        return out
+
+
+@dataclass
 class Species:
     """One species: Gaussian elution (``amp``, ``center`` and ``sigma`` in XR frames), scattering mass
     ``mass`` and radius of gyration ``rg``, UV extinction at 280 nm ``eps280``, nucleic-acid
@@ -130,7 +193,10 @@ class Species:
 
     ``shape`` (default ``"sphere"``) is the form factor, see :func:`shape_profile`: ``"ellipsoid"``,
     ``"cylinder"``, ``"chain"`` or a callable ``f(q, rg)``; ``shape_arg`` is its extra parameter
-    (ellipsoid axial ratio, cylinder length/radius). ``rg`` sets the scale in every case."""
+    (ellipsoid axial ratio, cylinder length/radius). ``rg`` sets the scale in every case.
+
+    For another elution shape than a Gaussian, make the species with :meth:`from_curve`
+    (``elution_curve``, a function of the frames with peak 1, then replaces the Gaussian)."""
     amp: float
     center: float
     sigma: float
@@ -141,29 +207,89 @@ class Species:
     turb: float = 0.01
     shape: object = "sphere"
     shape_arg: float = None
+    elution_curve: object = None
+
+    @classmethod
+    def from_curve(cls, curve, rg, amp=1.0, mass=1.0, frames=XR_FRAMES, **kwargs):
+        """A species whose elution is any curve, for example an EDM or EGH curve fitted to real data (molass-library#489).
+
+        Use when: a simulated species needs a fronting or tailing elution, not a Gaussian.
+
+        Parameters
+        ----------
+        curve : callable ``f(frames)`` or ``('edm', params)``
+            The elution shape; its scale does not matter (peak 1 on ``frames``, then times ``amp``). ``params`` of EDM are
+            ``(tI, u, a, b, e, Dz, c_inj)`` (``upgrade('edm')`` gives ``(t0, u, a, b, e, Dz, c_inj)`` in ``xr_ccurves[k].params``).
+        rg, amp, mass : float
+            As for :class:`Species`.
+        frames : array-like, optional
+            The XR frames of the simulation (their range fixes the peak); give ``like.xr.jv`` with ``simulate_ssd(like=...)``.
+        **kwargs
+            The other fields (``eps280``, ``shape``, ...). ``center`` and ``sigma`` are set from the curve.
+        """
+        if isinstance(curve, tuple) and curve[0] == "edm":
+            from molass.SEC.Models.EdmFunction import edm_curve
+            tI, u, a, b, e, Dz, c_inj = curve[1]
+
+            def raw(f):
+                return edm_curve(np.asarray(f, float), tI=tI, u=u, a=a, b=b, e=e, Dz=Dz, c_inj=c_inj)
+        elif callable(curve):
+            raw = curve
+        else:
+            raise TypeError("curve must be a function of the frames or ('edm', params)")
+        frames = np.asarray(frames, float)
+        fine = np.linspace(frames.min(), frames.max(), 10 * len(frames))
+        y = np.clip(np.nan_to_num(np.asarray(raw(fine), float)), 0, None)
+        peak = y.max()
+        if not peak > 0:
+            raise ValueError("the curve is zero on these frames")
+        center = float(fine[np.argmax(y)])
+        sigma = float(np.sqrt(np.sum(y * (fine - np.sum(y * fine) / y.sum()) ** 2) / y.sum()))
+        return cls(amp=amp, center=center, sigma=sigma, mass=mass, rg=rg,
+                   elution_curve=lambda f: np.nan_to_num(np.asarray(raw(f), float)) / peak, **kwargs)
 
     def spectrum(self, wv=WV):
         return self.eps280 * (protein(wv) / protein(280.0) + self.na * nucleic(wv) + self.turb * scatter(wv))
 
     def elution(self, f):
+        if self.elution_curve is not None:
+            return self.amp * self.elution_curve(f)
         return self.amp * np.exp(-0.5 * ((f - self.center) / self.sigma) ** 2)
 
 
+def truth_curves(truth, frames):
+    """The elution curve of every species of a simulation on the XR ``frames``, ordered by their ``center`` (molass-library#489).
+
+    Use when: you want to give a decomposition the concentration curves the data were simulated with (``decomp.with_ccurves``).
+
+    ``truth`` is ``ssd.simulation_truth`` of :func:`simulate_ssd`. Returns a list of arrays.
+    """
+    frames = np.asarray(frames, float)
+    return [np.asarray(s.elution(frames), float) for s in sorted(truth.species, key=lambda s: s.center)]
+
+
 def clean_signals(species, uv_late=0.0, slope=SLOPE, intercept=INTERCEPT,
-                  qv=QV, wv=WV, xr_frames=XR_FRAMES, uv_frames=UV_FRAMES):
-    """The noise-free XR matrix ``I(q, frame)`` and UV matrix ``A(wavelength, frame)``."""
+                  qv=QV, wv=WV, xr_frames=XR_FRAMES, uv_frames=UV_FRAMES, interaction=None):
+    """The noise-free XR matrix ``I(q, frame)`` and UV matrix ``A(wavelength, frame)``; ``interaction`` (an :class:`Interaction`) acts on XR."""
     I = np.zeros((len(qv), len(xr_frames)))
     A = np.zeros((len(wv), len(uv_frames)))
     f_uv = (uv_frames - intercept) / slope - uv_late        # the XR frame whose material is at each UV frame
-    for s in species:
-        I += (s.mass * s.elution(xr_frames))[None, :] * shape_profile(s.shape, s.rg, qv, s.shape_arg)[:, None]
+    curves = [s.elution(xr_frames) for s in species]
+    total = np.sum(curves, axis=0)
+    for s, c in zip(species, curves):
+        part = (s.mass * c)[None, :] * shape_profile(s.shape, s.rg, qv, s.shape_arg)[:, None]
+        if interaction is not None:
+            x = (total if interaction.through == "total" else c) / total.max()
+            part = part * interaction.factor(qv, x)
+        I += part
         A += UV_SCALE * s.spectrum(wv)[:, None] * s.elution(f_uv)[None, :]
     return I, A
 
 
-def simulate_ssd(species, uv_late=0.0, noise=1.0, seed=0, slope=SLOPE, intercept=INTERCEPT,
-                 qv=QV, wv=WV, xr_frames=XR_FRAMES, uv_frames=UV_FRAMES,
-                 xr_sigma=None, xr_noise_ratio=None, uv_sigma=None, trimmed=True, xr_error_model=None):
+def simulate_ssd(species, uv_late=0.0, noise=1.0, seed=0, slope=None, intercept=None,
+                 qv=None, wv=None, xr_frames=None, uv_frames=None,
+                 xr_sigma=None, xr_noise_ratio=None, uv_sigma=None, trimmed=True, xr_error_model=None,
+                 interaction=None, like=None):
     """A SecSaxsData of simulated data with known truth, built with ``SecSaxsData.from_arrays``.
 
     Use when: you need known-truth simulated SEC-SAXS data (species with chosen Rg, elution and noise) to test a method against the truth.
@@ -180,9 +306,9 @@ def simulate_ssd(species, uv_late=0.0, noise=1.0, seed=0, slope=SLOPE, intercept
     seed : int, optional
         Seed of the noise.
     slope, intercept : float, optional
-        The nominal UV->XR mapping ``uv_frame = slope * xr_frame + intercept``.
+        The nominal UV->XR mapping ``uv_frame = slope * xr_frame + intercept`` (default: the mapping of ``like``, else SAMPLE1's).
     qv, wv, xr_frames, uv_frames : array-like, optional
-        The axes; default is the SAMPLE1 geometry (984 q-values, 254 wavelengths,
+        The axes; default is the axes of ``like``, else the SAMPLE1 geometry (984 q-values, 254 wavelengths,
         XR frames 0-240, UV frames 3-351).
     xr_sigma : float or array-like, optional
         Stated error of the XR intensities, a scalar or one value per q-point (default ``SIGMA_XR``). The
@@ -195,31 +321,61 @@ def simulate_ssd(species, uv_late=0.0, noise=1.0, seed=0, slope=SLOPE, intercept
         Noise of the UV intensities (default ``SIGMA_UV``), multiplied by ``noise``.
     trimmed : bool, optional
         Mark the data as trimmed (default). Use ``False`` to let ``trimmed_copy()`` trim them.
-    xr_error_model : callable or "sedlak", optional
+    xr_error_model : callable, "sedlak" or "like", optional
         Photon-counting error model of the XR data (molass-library#390): a function ``f(I, qv)`` that returns the
         standard error with the shape of the noise-free intensity matrix ``I`` (for example
         ``functools.partial(molass.SAXS.ErrorModel.sedlak_sigma, scale=30)``), or ``"sedlak"`` for
-        :func:`molass.SAXS.ErrorModel.sedlak_sigma` with its default synchrotron values. The sigma is both the noise
+        :func:`molass.SAXS.ErrorModel.sedlak_sigma` with its default synchrotron values (fit ``scale`` to real data with
+        :func:`molass.SAXS.ErrorModel.calibrate_scale`). ``"like"`` takes the stated error of ``like``. The sigma is both the noise
         (times ``noise``) and the stated error; it replaces ``xr_sigma`` and ``xr_noise_ratio`` (giving them as well
         is an error). The error then follows the intensity of each frame instead of being the same for all frames.
+    interaction : Interaction, optional
+        A concentration-dependent structure factor (molass-library#489).
+    like : SecSaxsData, optional
+        Simulate on the geometry of these data (their q, XR frames, UV axes and UV mapping), usually ``real_ssd.trimmed_copy()``
+        (molass-library#489). The species ``center`` / ``sigma`` / curve are then in its XR frame numbers.
 
     Returns
     -------
     ssd : SecSaxsData
         Marked as trimmed (unless ``trimmed=False``) and corrected (the simulation has no baseline). The truth is attached
         as ``ssd.simulation_truth`` with ``species``, ``uv_late``, ``mapping`` (the nominal
-        ``(slope, intercept)``) and ``true_mapping`` (``(slope, intercept)`` of the mapping that
-        matches the data, i.e. the nominal one shifted by ``uv_late`` XR frames).
+        ``(slope, intercept)``), ``true_mapping`` (``(slope, intercept)`` of the mapping that
+        matches the data, i.e. the nominal one shifted by ``uv_late`` XR frames) and ``interaction``.
     """
     from molass.DataObjects import SecSaxsData as SSD
-    I, A = clean_signals(species, uv_late, slope, intercept, qv, wv, xr_frames, uv_frames)
+    if like is not None:
+        qv = np.asarray(like.xr.qv, float) if qv is None else qv
+        xr_frames = np.asarray(like.xr.jv) if xr_frames is None else xr_frames
+        if like.uv is not None:
+            wv = np.asarray(like.uv.iv, float) if wv is None else wv
+            uv_frames = np.asarray(like.uv.jv) if uv_frames is None else uv_frames
+            if slope is None or intercept is None:
+                mapping = like.get_mapping()
+                slope = float(mapping.slope) if slope is None else slope
+                intercept = float(mapping.intercept) if intercept is None else intercept
+        else:
+            uv_frames = xr_frames if uv_frames is None else uv_frames
+            slope, intercept = 1.0 if slope is None else slope, 0.0 if intercept is None else intercept
+    qv = QV if qv is None else qv
+    wv = WV if wv is None else wv
+    xr_frames = XR_FRAMES if xr_frames is None else xr_frames
+    uv_frames = UV_FRAMES if uv_frames is None else uv_frames
+    slope = SLOPE if slope is None else slope
+    intercept = INTERCEPT if intercept is None else intercept
+    I, A = clean_signals(species, uv_late, slope, intercept, qv, wv, xr_frames, uv_frames, interaction=interaction)
     rng = np.random.default_rng(seed)
     if xr_error_model is not None:
         if xr_sigma is not None or xr_noise_ratio is not None:
             raise ValueError("xr_error_model replaces xr_sigma and xr_noise_ratio; give one or the other")
-        if xr_error_model == "sedlak":
-            from molass.SAXS.ErrorModel import sedlak_sigma as xr_error_model
-        sigma = np.asarray(xr_error_model(I, np.asarray(qv)), dtype=float)
+        if isinstance(xr_error_model, str) and xr_error_model == "like":
+            if like is None or like.xr.E is None:
+                raise ValueError("xr_error_model='like' needs like= with a stated error")
+            sigma = np.asarray(like.xr.E, float)
+        else:
+            if isinstance(xr_error_model, str) and xr_error_model == "sedlak":
+                from molass.SAXS.ErrorModel import sedlak_sigma as xr_error_model
+            sigma = np.asarray(xr_error_model(I, np.asarray(qv)), dtype=float)
         if sigma.shape != I.shape:
             raise ValueError(f"xr_error_model must return an array of the shape of the intensity matrix {I.shape}")
         ratio = 1.0
@@ -237,7 +393,7 @@ def simulate_ssd(species, uv_late=0.0, noise=1.0, seed=0, slope=SLOPE, intercept
                           uv_M=A, uv_wv=np.asarray(wv), uv_jv=np.asarray(uv_frames), trimmed=trimmed)
     ssd.simulation_truth = SimpleNamespace(
         species=list(species), uv_late=uv_late, mapping=(slope, intercept),
-        true_mapping=(slope, intercept + slope * uv_late))
+        true_mapping=(slope, intercept + slope * uv_late), interaction=interaction)
     return ssd
 
 
