@@ -155,8 +155,8 @@ def _pipeline_run(seed, K=0.255):
 def test_pe_against_the_scatter_over_noise_draws_in_the_pipeline():
     """Hard-sphere K = 0.255 at the stated noise, 8 seeds, the whole q range: scatter of the profile over the draws divided by the reported Pe (medians per region).
 
-    Measured with 12 seeds (K = 0.255 and 0.51): rank 1 1.0-1.6; rank 2 1.4 at low q, 0.25-0.45 at mid and high q. The bounds are those values with room for 8 seeds:
-    Pe must not underestimate the scatter by more than a factor 2.5 anywhere, and must not be pessimistic at rank 1."""
+    Measured with 12 seeds (K = 0.255 and 0.51): rank 1 1.0-1.6; rank 2 (soft-bounded, own propagation, molass-library#448) 1.0-1.35. The bounds of rank 2 are the
+    acceptance of #448; rank 1 has room for 8 seeds: Pe must not underestimate the scatter by more than a factor 2.5 and must not be pessimistic."""
     runs = [_pipeline_run(s) for s in range(8)]
     q = runs[0][0]
     nw = (q >= 0.04) & (q < 0.07)
@@ -168,6 +168,5 @@ def test_pe_against_the_scatter_over_noise_draws_in_the_pipeline():
         Pe = np.array([r[1][rank][1] / s for r, s in zip(runs, scale)]).mean(axis=0)
         sd = P.std(axis=0, ddof=1)
         ratios[rank] = {name: float(np.median(sd[m] / Pe[m])) for name, m in regions.items()}
-    for rank in (1, 2):
-        assert all(0.5 < v < 2.5 for k, v in ratios[rank].items() if rank == 1 or k == "low"), ratios
-    assert ratios[2]["mid"] < 1.0 and ratios[2]["high"] < 1.0, ratios                      # at rank 2 Pe is conservative at mid and high q
+    assert 0.5 < min(ratios[1].values()) and max(ratios[1].values()) < 2.5, ratios
+    assert 0.7 < min(ratios[2].values()) and max(ratios[2].values()) < 1.5, ratios

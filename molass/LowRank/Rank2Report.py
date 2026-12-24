@@ -179,10 +179,11 @@ def _elution_condition(curves):
 def uncertainty_summary(qv, P, Pe, rg, c, M_denoised, n_directions):
     """What can be said about the propagated error ``Pe`` of a corrected profile ``P`` (molass-library#440).
 
-    ``Pe`` of ``get_xr_matrices()`` is the **statistical** error only: the stated error ``E`` propagated linearly (:func:`molass.LowRank.ErrorPropagate.compute_propagated_error`),
-    **given** the elution curve and the strength ``K``. It is not an uncertainty of the nonlinear correction, and the concentration curve and ``K`` are first-order errors that it
-    does not contain (molass-researcher experiment 66: with a refined curve the profile is still biased by about 1 % at low q, which is of the size of ``Pe`` or larger). In
-    simulations with the stated noise the scatter of the corrected profile over noise draws was 1.4 times ``Pe`` at low q and 0.25-0.45 times ``Pe`` at mid and high q.
+    ``Pe`` of ``get_xr_matrices()`` is the **statistical** error only: the stated error ``E`` propagated through the estimator
+    (:func:`molass.LowRank.ErrorPropagate.compute_propagated_error` for plain fits and the Bounded LRF; the soft-bounded LRF's own propagation, molass-library#448), **given** the
+    elution curve and the strength ``K``. The curve and ``K`` are first-order errors that it does not contain, nor the bias of the correction (molass-researcher experiment 66: with a
+    refined curve the profile is still biased by about 1 % at low q, which is of the size of ``Pe`` or larger). In simulations the scatter of the soft-bounded profile over noise draws
+    was 1.0-1.35 times ``Pe`` over the whole q range.
 
     Returns a dict: ``statistical_only`` (always True), ``rel_guinier`` (median ``Pe / |P|`` where ``q Rg < 1.3``, ``nan`` if there is none or ``Pe`` is missing), ``cond_c_c2`` (condition
     number of the unit-norm ``[c, c^2]``: the noise of the c^2 term is amplified by it), ``outside_fraction`` (the share of the norm of ``P`` outside the span of the leading

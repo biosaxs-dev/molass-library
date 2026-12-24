@@ -202,10 +202,33 @@ def soft_bounded_lrf(qv, M, M_denoised, E, c, rg_seed, L=L_DEFAULT, k_window=K_W
         tau = K * np.minimum(1.0, L * 3.0 / (qv * sigma) ** 2)
     w = tau ** 2 / (tau ** 2 + s_r ** 2)
     r_post = np.where(np.isfinite(r_hat) & np.isfinite(w), r_hat * w, 0.0)
+    w = np.where(np.isfinite(r_hat) & np.isfinite(w), w, 0.0)
     W = 1.0 / E ** 2
     h = c[None, :] + r_post[:, None] * (c ** 2)[None, :]
-    A = np.sum(W * M_denoised * h, axis=1) / np.sum(W * h * h, axis=1)
-    return dict(A=A, r_hat=r_hat, r_post=r_post, tau=tau, s_r=s_r, K=K, sigma=float(sigma))
+    den = np.sum(W * h * h, axis=1)
+    A = np.sum(W * M_denoised * h, axis=1) / den
+    A_err = _propagated_error(M, E, c, A, h, den, r_hat, w, W)
+    return dict(A=A, A_err=A_err, r_hat=r_hat, r_post=r_post, tau=tau, s_r=s_r, K=K, sigma=float(sigma))
+
+
+def _propagated_error(M, E, c, A, h, den, r_hat, w, W):
+    """The standard deviation of ``A`` from the stated error ``E``, linearising the estimator at the data (molass-library#448).
+
+    ``A(q) = sum W M h / sum W h^2`` with ``h = c + r_post c^2`` and ``r_post = w r_hat``; ``r_hat = B/A`` of the plain c^2 fit is noisy too,
+    so ``dA/dM = W h / sum W h^2 + (dA/dr_post) w d r_hat/dM``. ``w``, ``K`` and the curve ``c`` are taken as given. The denoising of
+    ``M_denoised`` is treated as the identity.
+    """
+    c1, c2 = c, c ** 2
+    s11, s12, s22 = np.sum(W * c1 ** 2, axis=1), np.sum(W * c1 * c2, axis=1), np.sum(W * c2 ** 2, axis=1)
+    det = s11 * s22 - s12 ** 2
+    with np.errstate(divide="ignore", invalid="ignore"):
+        d_as = W * (s22[:, None] * c1 - s12[:, None] * c2) / det[:, None]
+        d_bs = W * (s11[:, None] * c2 - s12[:, None] * c1) / det[:, None]
+        a_s = np.sum(d_as * M, axis=1)
+        d_r = (d_bs - r_hat[:, None] * d_as) / a_s[:, None]
+    d_A_d_r = -A * np.sum(W * h * c2, axis=1) / den
+    g = W * h / den[:, None] + (d_A_d_r * w)[:, None] * np.nan_to_num(d_r, posinf=0.0, neginf=0.0)
+    return np.sqrt(np.sum(g ** 2 * E ** 2, axis=1))
 
 
 def apply_soft_bounded_lrf(qv, M, E, C_full, P_full, ranks, seed_objects, refine_c=True, L=L_DEFAULT, k_window=K_WINDOW, k_rule="peak", warn=True, rg_fixed=None):
@@ -297,7 +320,7 @@ def apply_soft_bounded_lrf(qv, M, E, C_full, P_full, ranks, seed_objects, refine
             K=e["K"], sigma=e["sigma"], L=float(L), rg_seed=float(rg), cutoff_q=float(b1),
             r_hat=e["r_hat"], s_r=e["s_r"], tau=e["tau"], r_post=e["r_post"],
             weight_mid=float(np.mean(w[mid])) if mid.any() else float("nan"), violation_fraction=viol,
-            c_refined=c_ref if refine_c else None, c_scale=scale, refine=refine_info, q_min_used=float(np.min(qv)))
+            c_refined=c_ref if refine_c else None, c_scale=scale, refine=refine_info, q_min_used=float(np.min(qv)), P_err=e["A_err"] / scale)
         reasons = info[k].warnings_list()
         if reasons and warn:
             warnings.warn(f"Soft-bounded LRF, component {k}: " + "; ".join(reasons) + " (see decomposition.soft_bounded_info)", UserWarning, stacklevel=2)

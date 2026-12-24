@@ -1850,6 +1850,9 @@ class Decomposition(DidYouMeanMixin):
             if xr.E is not None:
                 from molass.LowRank.ErrorPropagate import compute_propagated_error
                 Pe = compute_propagated_error(M_, P_, xr.E)
+                # a soft-bounded column has its own, propagated through the estimator that made it (molass-library#448)
+                for k, info_k in (self.soft_bounded_info or {}).items():
+                    Pe[:, k] = info_k['P_err']
 
             # Step 2e: cache the Guinier objects of the corrected P (not the seeds)
             self.guinier_objects = [RgEstimator(np.array([xr.qv, P_[:, i], Pe[:, i]]).T)
