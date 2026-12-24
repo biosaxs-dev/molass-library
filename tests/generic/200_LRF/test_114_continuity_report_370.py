@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from molass.Continuity import (compute_continuity_report, plateau_excess, find_plateaus, kratky_separation,
-                               VERDICT_DISCRETE, VERDICT_ONE_SPECIES, VERDICT_NO_EVIDENCE, VERDICT_UNDETERMINED)
+                               VERDICT_DISCRETE, VERDICT_NO_EVIDENCE, VERDICT_UNDETERMINED)
 
 
 def _curve(levels, n_each=40, noise=0.4, seed=0):
@@ -19,22 +19,6 @@ def test_staircase_is_discrete_and_plateaus_are_found():
     assert [round(p["level"]) for p in report.plateaus] == [60, 40, 25]
     assert report.plateau_backed == [True, True, True]
     assert report.excess >= report.thresholds["excess_min"]
-
-
-def test_one_plateau_is_discrete_only_when_it_matches_every_component():
-    rng = np.random.default_rng(3)
-    frames = np.arange(120, dtype=float)
-    rgs = np.concatenate([np.linspace(60, 41, 80), np.full(40, 40.0)]) + 0.3*rng.standard_normal(120)
-
-    some = compute_continuity_report(frames, rgs, component_rgs=[60.0, 50.0, 40.0])
-    assert len(some.plateaus) == 1 and some.verdict == VERDICT_ONE_SPECIES
-    assert "component(s) 3 of 3" in some.reason and any("Only one plateau" in note for note in some.notes)
-
-    alone = compute_continuity_report(frames, rgs, component_rgs=[40.0])
-    assert alone.verdict == VERDICT_DISCRETE
-
-    assert compute_continuity_report(frames, rgs).verdict == VERDICT_ONE_SPECIES      # no components to compare with
-    assert "none of the 1" in compute_continuity_report(frames, rgs, component_rgs=[80.0]).reason
 
 
 def test_ramp_gives_no_evidence_and_never_continuum():

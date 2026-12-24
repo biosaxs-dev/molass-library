@@ -14,7 +14,6 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 ## Unreleased
 
 ### Changed (behavior)
-- **The continuity report has a fourth verdict, `"one distinct species found"`** (#370): a single clear plateau that does not match the Rg of every component was reported `"discrete"` before; now `"discrete"` needs two or more plateaus, or one that matches every component (SAMPLE1 and SAMPLE5 change; SAMPLE3 stays `"discrete"`).
 - **`Pe` of the soft-bounded (rank-2) profiles is propagated through the estimator** (#448): it was 2-4 times too large at mid and high q and up to 4 times too small at low q in simulations; now the scatter over noise draws is 1.0-1.35 times `Pe`. The Guinier Rg does not change.
 - **`get_xr_matrices()` also warns about `rank2_adds_bend`, `lowq_upturn` and `components_degenerate`** of a rank-2 component (#476).
 

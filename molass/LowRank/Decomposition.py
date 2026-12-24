@@ -848,7 +848,6 @@ class Decomposition(DidYouMeanMixin):
         a continuum a ramp), the shape heterogeneity of the component Kratky curves and the
         ordering of the components along the elution -- see :mod:`molass.Continuity.Report` and
         :class:`~molass.Continuity.Report.ContinuityReport`. The verdict is one of ``"discrete"``,
-        ``"one distinct species found"`` (a single plateau that does not match every component),
         ``"no evidence for distinct species"`` and ``"undetermined"``; it is **never**
         ``"continuum"``, and a missing plateau is weak evidence when the Rg drop is small
         against the noise (see ``power``). The numbers are always reported with the verdict.
