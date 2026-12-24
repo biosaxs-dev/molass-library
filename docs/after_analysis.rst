@@ -96,12 +96,16 @@ each component (the library is built once, about 30 s, and cached on disk). The 
 public: ``result.get_reliable_rg()`` (frames and Rg of the reliable points), ``result.get_kratky_curves()``,
 ``result.get_component_extents()`` and ``result.get_rg_curve().noise()`` / ``.drop()``.
 
-The verdict is ``"discrete"``, ``"no evidence for distinct species"`` or
-``"undetermined"``; it is never "continuum", because a continuum can only be
-*not excluded*. Read it together with its regime:
+The verdict is ``"discrete"``, ``"one distinct species found"``,
+``"no evidence for distinct species"`` or ``"undetermined"``; it is never "continuum", because a
+continuum can only be *not excluded*. Read it together with its regime:
 
 * ``"discrete"`` is the reliable finding: it needs clear plateaus
-  (``excess`` of at least 2) in an Rg curve that drops by at least 5 noise units.
+  (``excess`` of at least 2) in an Rg curve that drops by at least 5 noise units, and either two or
+  more plateaus or a single one that matches the Rg of every component.
+* ``"one distinct species found"``: a single clear plateau that does not match every component. It
+  shows one homogeneous species, not that the rest of the elution consists of other distinct species;
+  the ``reason`` names the component(s) it matches.
 * ``"no evidence ..."`` is weak evidence at best. With a small Rg drop against
   the noise (``power`` below about 20) a staircase still looks like a ramp, and
   the report says so in ``notes``.

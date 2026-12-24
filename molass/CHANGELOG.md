@@ -11,6 +11,20 @@ differ; read this first), **Added**, **Fixed**, **Requires**. Issue numbers are 
 Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis")`, or
 `molass.requires("1.4.0")` (raises `ImportError` when older). Versions before 1.2.2: see the GitHub Releases.
 
+## Unreleased
+
+### Changed (behavior)
+- **The continuity report has a fourth verdict, `"one distinct species found"`** (#370): a single clear plateau that does not match the Rg of every component was reported `"discrete"` before; now `"discrete"` needs two or more plateaus, or one that matches every component (SAMPLE1 and SAMPLE5 change; SAMPLE3 stays `"discrete"`).
+- **`Pe` of the soft-bounded (rank-2) profiles is propagated through the estimator** (#448): it was 2-4 times too large at mid and high q and up to 4 times too small at low q in simulations; now the scatter over noise draws is 1.0-1.35 times `Pe`. The Guinier Rg does not change.
+- **`get_xr_matrices()` also warns about `rank2_adds_bend`, `lowq_upturn` and `components_degenerate`** of a rank-2 component (#476).
+
+### Added
+- **`rank2_report()`: does the lowest q follow the concentration** (`c_dependence`, finding `c_dependence_loop`), and the Rg of the peak's frames against concentration (`rg_against_c`) (#476).
+- **Known truth on the geometry of a real data set** (#489): `simulate_ssd(like=, interaction=, xr_error_model="like")`, `Interaction`, `Species.from_curve`, `truth_curves`, `Decomposition.with_ccurves`, `TabulatedCurve`, `ErrorModel.calibrate_scale`.
+- **A ghost component of a rigorous result is flagged** (implausible Rg or an apex at the data edge): `AnalysisInfo.diagnose()`, `decomp.diagnostics()`, and area shares in `print(info)` (#494).
+- **`rigorous_bound_report()`** names the parameters of SDM, LKM and GRM and takes `min_violation=` (#478).
+- **`version_info()` names the BLAS CPU kernel**, the cause of results that differ between machines (#386).
+
 ## 1.5.0 (2026-12-22)
 
 Headline: the rank-2 guidance (`recommend_ranks()` and the rank-2 report know when the second direction is not a c^2 term, so OAGI_INTERPARTICLE is recommended [2, 1], not [2, 2]), the Guinier window and the rank-1 Rg beside the rank-2 Rg, the task index `molass.api.find`, `decomp.diagnostics()`, and the `c_inj` start of the EDM rigorous optimizer no longer clipped.

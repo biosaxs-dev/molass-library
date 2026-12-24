@@ -15,6 +15,7 @@ from molass.Continuity.Indicators import (rg_point_noise, rg_drop, plateau_exces
                                           kratky_separation)
 
 VERDICT_DISCRETE = "discrete"
+VERDICT_ONE_SPECIES = "one distinct species found"
 VERDICT_NO_EVIDENCE = "no evidence for distinct species"
 VERDICT_UNDETERMINED = "undetermined"
 
@@ -38,10 +39,14 @@ DEFAULT_THRESHOLDS = dict(
 class ContinuityReport:
     """Result of :meth:`Decomposition.get_continuity_report`.
 
-    The verdict has three forms and is never "continuum": a continuum can only be *not excluded*.
+    The verdict has four forms and is never "continuum": a continuum can only be *not excluded*.
 
-    - ``"discrete"``: plateaus in the data Rg curve are clear (plateau excess >= ``excess_min``).
+    - ``"discrete"``: plateaus in the data Rg curve are clear (plateau excess >= ``excess_min``),
+      and there are two or more of them, or the single one matches the Rg of every component.
       A positive finding, reliable in the benchmark tests.
+    - ``"one distinct species found"``: there is a single clear plateau and it does not match every
+      component (or no component Rg is given). It shows one homogeneous species and says nothing
+      about the rest (molass-library#370).
     - ``"no evidence for distinct species"``: no clear plateau although the Rg drop is large
       enough to look for one. Weak evidence at best: with a small drop (``power`` below
       ``power_adequate``) a staircase still looks like a ramp.
@@ -293,6 +298,13 @@ def compute_continuity_report(frames, rgs, component_rgs=None, kratky_curves=Non
         excess = plateau_excess(frames, rgs, t["tol"], sigma=noise)
         plateaus = find_plateaus(frames, rgs, sigma=noise, tol=t["tol"], min_excess=1.5, min_frames=t["min_frames"])
 
+    component_rgs = None if component_rgs is None else [float(r) for r in component_rgs]
+    n_components = None if component_rgs is None else len(component_rgs)
+    backed = None
+    if component_rgs is not None:
+        levels = np.array([p["level"] for p in plateaus])
+        backed = [bool(len(levels) and np.min(np.abs(levels - r)) <= max(0.03*r, 1.0)) for r in component_rgs]
+
     if not usable:
         verdict = VERDICT_UNDETERMINED
         reason = f"Only {n} reliable Rg frames (at least {t['min_points']} with measurable noise are needed)."
@@ -302,7 +314,17 @@ def compute_continuity_report(frames, rgs, component_rgs=None, kratky_curves=Non
     elif plateaus and excess >= t["excess_min"]:
         verdict = VERDICT_DISCRETE
         reason = f"The data Rg curve has {len(plateaus)} plateau(s), plateau excess {excess:.2f} >= {t['excess_min']:g}."
-        if len(plateaus) == 1:
+        if len(plateaus) == 1 and not (backed and all(backed)):
+            verdict = VERDICT_ONE_SPECIES
+            matched = [str(i + 1) for i, b in enumerate(backed or []) if b]
+            if backed is None:
+                which = ""
+            elif matched:
+                which = f" It matches the Rg of component(s) {', '.join(matched)} of {n_components}."
+            else:
+                which = f" It matches the Rg of none of the {n_components} components."
+            reason = (f"The data Rg curve has one plateau (Rg {plateaus[0]['level']:.1f} A), plateau excess "
+                      f"{excess:.2f} >= {t['excess_min']:g}.{which}")
             notes.append("Only one plateau: a region of constant Rg shows one homogeneous species, but not "
                          "by itself that the rest of the elution consists of other distinct species. "
                          "Compare the plateau with the Rg of the components and the elution profile.")
@@ -313,13 +335,6 @@ def compute_continuity_report(frames, rgs, component_rgs=None, kratky_curves=Non
         if power < t["power_adequate"]:
             notes.append(f"Low power ({power:.1f} noise units): a staircase with a small Rg drop is not "
                          f"distinguishable from a ramp, so the absence of plateaus is weak evidence.")
-
-    component_rgs = None if component_rgs is None else [float(r) for r in component_rgs]
-    n_components = None if component_rgs is None else len(component_rgs)
-    backed = None
-    if component_rgs is not None:
-        levels = np.array([p["level"] for p in plateaus])
-        backed = [bool(len(levels) and np.min(np.abs(levels - r)) <= max(0.03*r, 1.0)) for r in component_rgs]
 
     max_sep, end_fraction = np.nan, np.nan
     if kratky_curves is not None:
