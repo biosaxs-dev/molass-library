@@ -78,6 +78,24 @@ def test_a_comparison_asked_for_on_purpose_does_not_warn(sample4):
     assert decomp.xr_ranks is None
 
 
+def test_the_rank_2_legend_and_the_analysis_diagnostics_name_the_rg_inflation_caveat(sample4):
+    import matplotlib.pyplot as plt
+    from molass.PlotUtils.DecompositionPlot import make_guinier_plot, rank1_rgs_for_legend
+    from molass.Rigorous.AnalysisFolder import _rg_inflation_findings
+    decomp = sample4.quick_decomposition(1)
+    assert rank1_rgs_for_legend(decomp) == {} and _rg_inflation_findings(decomp) == []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with decomp.using_ranks([2]):
+            fig, ax = plt.subplots()
+            make_guinier_plot(ax, decomp.xr.qv, decomp.get_xr_components(), rg_rank1=rank1_rgs_for_legend(decomp))
+            legend = " ".join(t.get_text() for t in ax.get_legend().get_texts())
+            findings = _rg_inflation_findings(decomp)
+    plt.close(fig)
+    assert "rank 1:" in legend
+    assert len(findings) == 1 and findings[0].startswith("component 0: Rg inflation caveat")
+
+
 def test_the_advisory_report_never_fails_the_operation(sample4, monkeypatch):
     from molass.LowRank.Decomposition import Decomposition
 

@@ -318,6 +318,7 @@ class Decomposition(DidYouMeanMixin):
         --------
         get_rg_info : the Guinier window (q range, point indices, q*Rg at its upper end), the estimator and the fit score behind each Rg (#488).
         get_guinier_objects : the Guinier object of each component (``print(obj.describe())``).
+        second_direction_report : the Rg inflation caveat, when the Rg of a rank-2 component looks too large.
         """
         return [sv.Rg if sv.Rg is not None else float('nan')
                 for sv in self.get_guinier_objects()]
@@ -369,6 +370,7 @@ class Decomposition(DidYouMeanMixin):
         """The reports that apply to this decomposition now, with the call to make and the status of each; ``run=True`` shows their headlines side by side (molass-library#491).
 
         Use when: you do not know which of the second-direction, recommended-ranks, rank-2 and ranks-hint reports answers your question or applies now, or you want to know whether they agree.
+            Also when an Rg looks too large or inflated (the Rg inflation caveat).
 
         Returns a :class:`~molass.Diagnostics.DiagnosticsMenu` (``print()`` shows it). Each line is a report with its call filled in for this decomposition (for example
         ``decomp.second_direction_report(frames=decomp.get_component_windows()[0])``), what it tells, a cost note and a status (``applicable``, ``not applicable (reason)`` or
@@ -1513,6 +1515,7 @@ class Decomposition(DidYouMeanMixin):
         What the rank-2 (interparticle) correction did, per rank-2 component, in one call (molass-library#420).
 
         Use when: you want to know what the rank-2 (interparticle) correction did to a component and whether rank 2 was justified, after ``update_xr_ranks``.
+            Rank 2 increased the Rg and it may be too large (Rg inflation caveat).
 
         Returns
         -------
@@ -1640,6 +1643,11 @@ class Decomposition(DidYouMeanMixin):
         (a second species, composition drift, aggregation, a baseline error), from the data alone (molass-library#417).
 
         Use when: you ask whether rank 2 is justified for one component: is its second direction a c^2 term (an interparticle effect) or a second species, drift or a baseline error.
+            The check of the Rg inflation caveat: is an Rg that looks too large (inflated) after the concentration correction real?
+
+        **Rg inflation caveat** (molass-library#496): a concentration correction (rank 2, or extrapolation such as ALMERGE) can read a change in composition under a peak as an
+        interparticle effect, and then report a wrong, usually too large, Rg. A rise of Rg at rank 2 is often correct (real repulsion); a verdict other than ``'c2'`` says it is not confirmed.
+        ``'none'`` is not a confirmation either: the second direction is below the noise.
 
         Both an interparticle effect and two overlapping species give a rank-2 matrix, so SRR, SCD and SNR2 cannot tell them apart; this report reads the structure inside the
         2-dimensional subspace: SNR2 (the gate), a baseline-direction flag, and four time-side indicators (closure, CEF, parity, hysteresis) with provisional reference ranges

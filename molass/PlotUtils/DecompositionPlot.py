@@ -180,9 +180,18 @@ def plot_elution_curve(ax, icurve, ccurves, title=None, ylabel=None, rgcurve=Non
             axt.set_ylim(min(0, ymin), top if top is not None else ymax*1.5)
     return axt
 
-def make_guinier_plot(ax, qv, xr_components, title=None):
+def rank1_rgs_for_legend(decomposition):
+    """``{component: rank-1 Rg}`` for the rank-2 components, so the legend shows both values (Rg inflation caveat, molass-library#496)."""
+    ranks = decomposition.xr_ranks or []
+    if not any(int(r) == 2 for r in ranks):
+        return {}
+    rg1 = decomposition._rank1_rgs()
+    return {k: rg1[k] for k, r in enumerate(ranks) if int(r) == 2}
+
+
+def make_guinier_plot(ax, qv, xr_components, title=None, rg_rank1=None):
     """
-    Create a Guinier plot.
+    Create a Guinier plot. ``rg_rank1`` (``{component: Rg}``) adds the rank-1 value to the legend of those components.
     """
     if title is not None:
         ax.set_title(title)
@@ -208,6 +217,8 @@ def make_guinier_plot(ax, qv, xr_components, title=None):
                 color = 'gray' if j == 0 else 'C%d'%(i)
                 alpha = 0.5 if j == 0 else 1
                 label = None if j == 0 else r"component-%d, $R_g=%.3g$" % (i+1, sg.Rg)
+                if label is not None and rg_rank1 and i in rg_rank1:
+                    label += " (rank 1: %.3g)" % rg_rank1[i]
                 if j == 0:
                     ax.plot(qv2, logy - np.log(sg.Iz), ":", color=color, alpha=alpha, label=label)
                 else:
@@ -360,7 +371,8 @@ def plot_components_impl(decomposition, **kwargs):
     ax6 = axes[1,2]
 
     # Guinier Plot
-    sg_list = make_guinier_plot(ax5, qv, decomposition.get_xr_components(), title="XR Guinier Plot")
+    sg_list = make_guinier_plot(ax5, qv, decomposition.get_xr_components(), title="XR Guinier Plot",
+                                rg_rank1=rank1_rgs_for_legend(decomposition))
 
     # Kratky Plot
     make_kratky_plot(ax6, qv, P, sg_list, title="XR Kratky Plot")

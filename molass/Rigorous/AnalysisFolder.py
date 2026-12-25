@@ -60,6 +60,17 @@ def _curve_summary(curve):
     }
 
 
+def _rg_inflation_findings(decomposition):
+    ranks = decomposition.xr_ranks or []
+    rank2 = [k for k, r in enumerate(ranks) if int(r) == 2]
+    if not rank2:
+        return []
+    from molass.LowRank.Rank2Report import _second_direction_finding
+    windows, rg_before, rg_after = decomposition.get_component_windows(), decomposition._rank1_rgs(), decomposition.get_rgs()
+    return [f"component {k}: {found.text}" for k in rank2
+            for found in _second_direction_finding(decomposition, windows[k], rg_before[k], rg_after[k])]
+
+
 class AnalysisInfo(AnalysisStatus):
     """Everything about a finished (or running) analysis folder, from :func:`load_analysis`.
 
@@ -228,7 +239,7 @@ class AnalysisInfo(AnalysisStatus):
         Use when: you want to know whether a finished rigorous run can be trusted, including ghost components in its result.
 
         The findings of :meth:`AnalysisStatus.diagnose` (same parameters), then those of the result: a component with an implausible Rg
-        or an apex at the first or last frame.
+        or an apex at the first or last frame, and a rank-2 component whose extra signal is not a c^2 term (the Rg inflation caveat).
         """
         findings = super().diagnose(
             stalled_after=stalled_after,
@@ -240,6 +251,10 @@ class AnalysisInfo(AnalysisStatus):
                 from molass.LowRank.QuickImplement import component_health_findings
                 for k, text in component_health_findings(self.result):
                     findings.append(f"component {k}: {text}")
+            except Exception:
+                pass
+            try:
+                findings.extend(_rg_inflation_findings(self.result))
             except Exception:
                 pass
         return findings

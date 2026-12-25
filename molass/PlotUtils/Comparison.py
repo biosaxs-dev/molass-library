@@ -14,7 +14,7 @@ def comparison_plot(decompositions, **kwargs):
         from importlib import reload
         import molass.PlotUtils.DecompositionPlot
         reload(molass.PlotUtils.DecompositionPlot)
-    from molass.PlotUtils.DecompositionPlot import create_axes, plot_elution_curve, make_guinier_plot, make_kratky_plot
+    from molass.PlotUtils.DecompositionPlot import create_axes, plot_elution_curve, make_guinier_plot, make_kratky_plot, rank1_rgs_for_legend
 
     fig = plt.figure(figsize=(16, 8))
     title = kwargs.get('title', None)
@@ -44,8 +44,8 @@ def comparison_plot(decompositions, **kwargs):
     ax3 = axes[0,1]
     ax4 = axes[1,1]
     qv = d1.xr.qv
-    sg_list1 = make_guinier_plot(ax3, qv, d1.get_xr_components(), title="Guinier Plots")
-    sg_list2 = make_guinier_plot(ax4, qv, d2.get_xr_components())
+    sg_list1 = make_guinier_plot(ax3, qv, d1.get_xr_components(), title="Guinier Plots", rg_rank1=rank1_rgs_for_legend(d1))
+    sg_list2 = make_guinier_plot(ax4, qv, d2.get_xr_components(), rg_rank1=rank1_rgs_for_legend(d2))
 
     # Kratky Plots
     ax5 = axes[0,2]

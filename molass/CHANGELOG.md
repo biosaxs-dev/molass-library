@@ -18,6 +18,7 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 - **`get_xr_matrices()` also warns about `rank2_adds_bend`, `lowq_upturn` and `components_degenerate`** of a rank-2 component (#476).
 
 ### Added
+- **The Rg inflation caveat** (#496): a concentration correction can read a change in composition under a peak as an interparticle effect and report a wrong, usually too large, Rg. The `second_direction_not_c2` finding and warning now carry the name; `plot_components()` shows the rank-1 Rg beside the rank-2 Rg in the Guinier legend; `AnalysisInfo.diagnose()` reports the finding for rank-2 components; `molass.api.find("Rg inflation")` / `find("Rg too large")` lead to the checks.
 - **`rank2_report()`: does the lowest q follow the concentration** (`c_dependence`, finding `c_dependence_loop`), and the Rg of the peak's frames against concentration (`rg_against_c`) (#476).
 - **Known truth on the geometry of a real data set** (#489): `simulate_ssd(like=, interaction=, xr_error_model="like")`, `Interaction`, `Species.from_curve`, `truth_curves`, `Decomposition.with_ccurves`, `TabulatedCurve`, `ErrorModel.calibrate_scale`.
 - **A ghost component of a rigorous result is flagged** (implausible Rg or an apex at the data edge): `AnalysisInfo.diagnose()`, `decomp.diagnostics()`, and area shares in `print(info)` (#494).

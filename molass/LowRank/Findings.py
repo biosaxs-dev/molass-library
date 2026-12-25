@@ -4,8 +4,13 @@
     What the rank-2 (interparticle) correction found, as data (molass-library#423): per finding a code, the library's own text (the text of the
     ``UserWarning``), a plain-language text without jargon, the part of the profile it affects, a suggested check, and the numbers behind it. The plain texts
     are the words a user of the GUI reads; the thresholds behind the findings are provisional (see ``SoftBoundedLrf``), so a finding is not a risk level.
+
+    The Rg inflation caveat (molass-library#496) is the name of the main thing to check behind a rise of Rg: see ``RG_INFLATION_CAVEAT``.
 """
 from dataclasses import dataclass, field
+
+RG_INFLATION_CAVEAT = ("Rg inflation caveat: a concentration correction (rank 2, or extrapolation such as ALMERGE) can read a change in composition under a peak "
+                       "as an interparticle effect, and then report a wrong, usually too large, Rg.")
 
 
 @dataclass(frozen=True)

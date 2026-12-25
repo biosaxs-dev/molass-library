@@ -2044,7 +2044,8 @@
    "use_when": "you need the Rg of each component.",
    "see_also": [
     "get_rg_info",
-    "get_guinier_objects"
+    "get_guinier_objects",
+    "second_direction_report"
    ],
    "issues": []
   },
@@ -2069,7 +2070,7 @@
    "kind": "function",
    "signature": "run=False",
    "summary": "The reports that apply to this decomposition now, with the call to make and the status of each; ``run=True`` shows their headlines side by side (molass-library#491).",
-   "use_when": "you do not know which of the second-direction, recommended-ranks, rank-2 and ranks-hint reports answers your question or applies now, or you want to know whether they agree.",
+   "use_when": "you do not know which of the second-direction, recommended-ranks, rank-2 and ranks-hint reports answers your question or applies now, or you want to know whether they agree. Also when an Rg looks too large or inflated (the Rg inflation caveat).",
    "see_also": [
     "molass.Diagnostics.register"
    ],
@@ -2429,7 +2430,7 @@
    "kind": "function",
    "signature": "",
    "summary": "What the rank-2 (interparticle) correction did, per rank-2 component, in one call (molass-library#420).",
-   "use_when": "you want to know what the rank-2 (interparticle) correction did to a component and whether rank 2 was justified, after ``update_xr_ranks``.",
+   "use_when": "you want to know what the rank-2 (interparticle) correction did to a component and whether rank 2 was justified, after ``update_xr_ranks``. Rank 2 increased the Rg and it may be too large (Rg inflation caveat).",
    "see_also": [
     "second_direction_report",
     "recommend_ranks",
@@ -2477,7 +2478,7 @@
    "kind": "function",
    "signature": "frames=None, q_max=None, q_min=None",
    "summary": "What is the second direction of the X-ray matrix? Evidence for whether it is a pure c^2 term of one species (an interparticle effect) or another time profile (a second ...",
-   "use_when": "you ask whether rank 2 is justified for one component: is its second direction a c^2 term (an interparticle effect) or a second species, drift or a baseline error.",
+   "use_when": "you ask whether rank 2 is justified for one component: is its second direction a c^2 term (an interparticle effect) or a second species, drift or a baseline error. The check of the Rg inflation caveat: is an Rg that looks too large (inflated) after the concentration correction real?",
    "see_also": [
     "get_component_windows",
     "recommend_ranks",
