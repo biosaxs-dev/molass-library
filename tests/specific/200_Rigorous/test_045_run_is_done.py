@@ -95,6 +95,24 @@ def test_wait_warns_when_a_manifest_cannot_be_written(tmp_path):
         assert ri.wait() is True
 
 
+@pytest.mark.parametrize("returncode", [None, 1])
+def test_wait_records_a_process_that_exits_during_timeout(tmp_path, returncode):
+    from subprocess import TimeoutExpired
+    from molass.Rigorous.RunRegistry import read_manifest, write_run_manifest
+
+    class TimedOutProcess(_Proc):
+        def wait(self, timeout=None):
+            raise TimeoutExpired("optimizer", timeout)
+
+    write_run_manifest(str(tmp_path), status="running")
+    ri = _ri()
+    ri.analysis_folder = str(tmp_path)
+    ri._subprocess_process = TimedOutProcess(returncode)
+    assert ri.wait(timeout=1) is (returncode is not None)
+    manifest = read_manifest(str(tmp_path))
+    assert manifest["status"] == ("running" if returncode is None else "failed")
+
+
 def test_live_status_corrects_a_completed_manifest_with_a_failed_process(tmp_path):
     from molass.Rigorous.RunRegistry import read_manifest, write_run_manifest
 

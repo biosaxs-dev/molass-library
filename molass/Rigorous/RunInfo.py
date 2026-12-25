@@ -387,10 +387,12 @@ class RunInfo:
         # For subprocess runs (monitor=False), wait on the process directly.
         if self._subprocess_process is not None:
             if timeout:
+                from subprocess import TimeoutExpired
                 try:
                     self._subprocess_process.wait(timeout=timeout)
-                except Exception:
-                    return self._subprocess_process.poll() is not None
+                except TimeoutExpired:
+                    if self._subprocess_process.poll() is None:
+                        return False
             else:
                 self._subprocess_process.wait()
             rc = self._subprocess_process.returncode
