@@ -11,7 +11,9 @@ differ; read this first), **Added**, **Fixed**, **Requires**. Issue numbers are 
 Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis")`, or
 `molass.requires("1.4.0")` (raises `ImportError` when older). Versions before 1.2.2: see the GitHub Releases.
 
-## Unreleased
+## 1.6.0 (2026-12-25)
+
+Headline: the opt-in composition-change report and Rg inflation caveat, propagated rank-2 errors, richer diagnostics, and more reliable subprocess status.
 
 ### Changed (behavior)
 - **`Pe` of the soft-bounded (rank-2) profiles is propagated through the estimator** (#448): it was 2-4 times too large at mid and high q and up to 4 times too small at low q in simulations; now the scatter over noise draws is 1.0-1.35 times `Pe`. The Guinier Rg does not change.
@@ -29,6 +31,9 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 ### Fixed
 - A nonzero optimizer subprocess return code is recorded as `failed`, not `completed`, and appears in analysis diagnostics (#493). A stop is not yet distinguished reliably from a failure; the requested job count is not yet recorded.
 - Second-direction reports and rank-2 warnings identify their different frame windows; either verdict can miss a composition change or misread an interaction (#497). Thresholds and default windows are unchanged.
+
+### Requires
+- `molass_legacy>=1.7.7`.
 
 ## 1.5.0 (2026-12-22)
 
