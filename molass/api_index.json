@@ -2478,7 +2478,7 @@
    "kind": "function",
    "signature": "frames=None, q_max=None, q_min=None",
    "summary": "What is the second direction of the X-ray matrix? Evidence for whether it is a pure c^2 term of one species (an interparticle effect) or another time profile (a second ...",
-   "use_when": "you ask whether rank 2 is justified for one component: is its second direction a c^2 term (an interparticle effect) or a second species, drift or a baseline error. The check of the Rg inflation caveat: is an Rg that looks too large (inflated) after the concentration correction real?",
+   "use_when": "you ask whether rank 2 is justified for one component: is its second direction a c^2 term (an interparticle effect) or a second species, drift or a baseline error. The check of the Rg inflation caveat: is an Rg that looks too large (inflated) after the correction of interparticle effects real?",
    "see_also": [
     "get_component_windows",
     "recommend_ranks",
