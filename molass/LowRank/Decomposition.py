@@ -1645,8 +1645,8 @@ class Decomposition(DidYouMeanMixin):
         Use when: you ask whether rank 2 is justified for one component: is its second direction a c^2 term (an interparticle effect) or a second species, drift or a baseline error.
             The check of the Rg inflation caveat: is an Rg that looks too large (inflated) after the concentration correction real?
 
-        **Rg inflation caveat** (molass-library#496): a concentration correction (rank 2, or extrapolation such as ALMERGE) can read a change in composition under a peak as an
-        interparticle effect, and then report a wrong, usually too large, Rg. A rise of Rg at rank 2 is often correct (real repulsion); a verdict other than ``'c2'`` says it is not confirmed.
+        **Rg inflation caveat** (molass-library#496): a concentration correction applied along an elution peak (rank 2, or extrapolation such as ALMERGE) can read a change in
+        composition under the peak as an interparticle effect, and then report a wrong, usually too large, Rg. A rise of Rg at rank 2 is often correct (real repulsion); a verdict other than ``'c2'`` says it is not confirmed.
         ``'none'`` is not a confirmation either: the second direction is below the noise.
 
         Both an interparticle effect and two overlapping species give a rank-2 matrix, so SRR, SCD and SNR2 cannot tell them apart; this report reads the structure inside the

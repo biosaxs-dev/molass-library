@@ -9,8 +9,8 @@
 """
 from dataclasses import dataclass, field
 
-RG_INFLATION_CAVEAT = ("Rg inflation caveat: a concentration correction (rank 2, or extrapolation such as ALMERGE) can read a change in composition under a peak "
-                       "as an interparticle effect, and then report a wrong, usually too large, Rg.")
+RG_INFLATION_CAVEAT = ("Rg inflation caveat: a concentration correction applied along an elution peak (rank 2, or extrapolation such as ALMERGE) can read a change "
+                       "in composition under the peak as an interparticle effect, and then report a wrong, usually too large, Rg.")
 
 
 @dataclass(frozen=True)
