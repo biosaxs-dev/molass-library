@@ -1637,6 +1637,49 @@ class Decomposition(DidYouMeanMixin):
         from molass.LowRank.RecommendRanks import recommend_ranks
         return recommend_ranks(self, with_r1=with_r1)
 
+    def composition_change_report(self):
+        """Check for composition change that may be mistaken for an interparticle effect.
+
+        Use when: you want an opt-in A-and-B check of the Rg inflation caveat for one elution peak.
+
+        The provisional A-or-B rule compares rise and fall at equal estimated concentration (A) and fits a high-q c^2 term (B).
+        A is the absolute mean of signed z-scores of the q < 0.05 to 0.05 <= q < 0.12 intensity ratio; B is the mean squared
+        z-score of the c^2 coefficient at max(0.12, 2.9 / Rg) <= q < 0.25 (q in 1/A). The thresholds are A > 1 and B > 2.5.
+        It assumes a correct baseline. A wrong baseline can cause false flags; experiment 102 of molass-researcher found false
+        flags after baseline correction, while experiment 103 passed on limited complete-peak simulations with a known zero baseline.
+        This is not a real-data validation or a baseline-quality check. It does not change rank recommendations or automatic warnings.
+
+        The check uses frames above 5% of the summed-intensity peak and the rank-1 Rg. It supports a one-component decomposition only:
+        other component windows have not been validated. B is not applicable when its lower q limit is at least 0.2 1/A.
+        A result that is not flagged is not proof of a single species; inspect the matched levels and B's q-window in the report.
+
+        Returns
+        -------
+        dict
+            ``flag`` (also ``report.flag``) is True (suspected), False (not flagged), or None (inconclusive). ``A`` and ``B`` hold their scores, thresholds,
+            flags and reasons when unavailable; ``frames`` are column indices of the trimmed matrix and ``rg1`` is the rank-1 Rg.
+            When B is not applicable because of particle size, ``flag`` uses A alone.
+
+        Example
+        -------
+        ::
+
+            print(decomp.composition_change_report())
+
+        See also
+        --------
+        second_direction_report : the existing second-direction verdict and time-side evidence.
+        using_ranks : temporarily compare ranks without changing the decomposition.
+        """
+        from molass.LowRank.SecondDirection import _composition_change_report
+        if self.num_components != 1:
+            raise ValueError("composition_change_report currently requires a one-component decomposition")
+        if self.xr.E is None:
+            raise ValueError("composition_change_report needs the stated error xr.E")
+        with self.using_ranks([1]):
+            rg1 = self.get_rgs()[0]
+        return _composition_change_report(self.xr.qv, self.xr.M, self.xr.E, rg1)
+
     def second_direction_report(self, frames=None, q_max=None, q_min=None):
         """
         What is the second direction of the X-ray matrix? Evidence for whether it is a pure c^2 term of one species (an interparticle effect) or another time profile

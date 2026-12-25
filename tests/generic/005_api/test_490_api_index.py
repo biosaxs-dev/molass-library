@@ -34,6 +34,7 @@ def test_a_new_public_name_has_a_summary_and_a_use_when_line():
     ("known truth simulation", ["simulate_ssd", "interparticle_frames", "sedlak_sigma"]),
     ("Guinier window of a component", ["Decomposition.get_rg_info"]),
     ("Rg inflation", ["Decomposition.second_direction_report"]),
+    ("composition change Rg inflation", ["Decomposition.composition_change_report"]),
     ("Rg too large", ["Decomposition.second_direction_report"]),
 ])
 def test_the_task_phrase_finds_the_entries(query, expected):

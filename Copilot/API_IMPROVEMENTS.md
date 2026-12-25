@@ -3,6 +3,8 @@
 **Source**: Friction points identified during AI-assisted research in `molass-researcher` (Experiment 01, March 6, 2026)  
 **Context**: Running MOLASS on 6 SEC-SAXS datasets in a Jupyter notebook workflow, comparing original vs pre-averaged data. The issues below caused code failures or workarounds during that work.
 
+**Open: #498** — Evaluate whether the opt-in A-or-B composition-change diagnostic should be enabled by default after further baseline and window validation.
+
 ---
 
 ## 1. `get_rgs()` should not return `None` silently

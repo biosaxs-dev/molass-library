@@ -174,3 +174,75 @@ def test_the_hysteresis_of_a_c2_term_is_near_one_also_when_the_error_varies_alon
             assert r['verdict'] == 'c2'
             values.append(r['time_side']['hysteresis'])
         assert 0.85 < np.mean(values) < 1.15, (scale, values)
+
+
+@pytest.mark.fast
+def test_composition_change_scores_match_the_research_definition_103():
+    from molass.LowRank.SecondDirection import _composition_change_report
+    clean = _composition_change_report(QV, *_interparticle(), 33.0)
+    shifted = _composition_change_report(QV, *_species(), 33.0)
+    assert clean['A']['value'] == pytest.approx(0.31147965920184845)
+    assert clean['B']['value'] == pytest.approx(0.9083456351005891)
+    assert clean['flag'] is False
+    assert shifted['A']['value'] == pytest.approx(22.958982742537177)
+    assert shifted['B']['value'] == pytest.approx(0.830001819029313)
+    assert shifted['flag'] is True and shifted.flag is True
+    assert len(shifted['A']['levels']) > 0
+    assert "correct baseline" in repr(shifted) and "provisional" in repr(shifted)
+
+
+@pytest.mark.fast
+def test_composition_change_reports_unavailable_indicators_without_a_false_negative():
+    from molass.LowRank.SecondDirection import _composition_change_report
+    M, E = _clean()
+    small = _composition_change_report(QV, M, E, 10.0)
+    assert small['B']['value'] is None and "not applicable" in small['B']['reason']
+    assert small['flag'] is False
+    assert "q_star 0.29" in repr(small)
+    unknown_rg = _composition_change_report(QV, M, E, np.nan)
+    assert unknown_rg['B']['value'] is None and unknown_rg['flag'] is None
+    high_only = QV >= 0.05
+    missing_a = _composition_change_report(QV[high_only], M[high_only], E[high_only], 33.0)
+    assert missing_a['A']['value'] is None and "no points" in missing_a['A']['reason']
+    assert missing_a['flag'] is None
+    short_q = QV < 0.15
+    missing_b = _composition_change_report(QV[short_q], M[short_q], E[short_q], 16.0)
+    assert missing_b['B']['value'] is None and "no q points" in missing_b['B']['reason']
+    assert missing_b['flag'] is None
+    E[0, 0] = 0
+    with pytest.raises(ValueError, match="E must be positive"):
+        _composition_change_report(QV, M, E, 33.0)
+
+
+@pytest.mark.fast
+def test_composition_change_can_be_flagged_by_b_alone():
+    from molass.LowRank.SecondDirection import _composition_change_report
+    M = A[:, None] * C[None, :] + 0.01 * (QV[:, None] >= 0.12) * C[None, :] ** 2
+    E = np.tile(ERR[:, None], (1, len(C)))
+    result = _composition_change_report(QV, M, E, 33.0)
+    assert result['A']['flag'] is False
+    assert result['B']['flag'] is True
+    assert result['flag'] is True
+
+
+@pytest.mark.fast
+def test_composition_change_report_is_opt_in_and_preserves_decomposition_state():
+    import molass
+    from molass.Testing import simulate_tiny
+    molass.set_progress(False)
+    d = simulate_tiny().trimmed_copy().corrected_copy().quick_decomposition(num_components=1, proportions=[1])
+    d.update_xr_ranks([2])
+    original_ranks = d.xr_ranks
+    original_guinier = d.guinier_objects
+    report = d.composition_change_report()
+    assert d.xr_ranks is original_ranks and d.guinier_objects is original_guinier
+    assert report['flag'] in (True, False, None)
+    with d.using_ranks([1]):
+        assert report['rg1'] == pytest.approx(d.get_rgs()[0])
+    d.num_components = 2
+    with pytest.raises(ValueError, match="one-component"):
+        d.composition_change_report()
+    d.num_components = 1
+    d.xr.E = None
+    with pytest.raises(ValueError, match="stated error"):
+        d.composition_change_report()

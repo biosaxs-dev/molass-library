@@ -2473,6 +2473,19 @@
    ]
   },
   {
+   "name": "Decomposition.composition_change_report",
+   "module": "molass.LowRank.Decomposition",
+   "kind": "function",
+   "signature": "",
+   "summary": "Check for composition change that may be mistaken for an interparticle effect.",
+   "use_when": "you want an opt-in A-and-B check of the Rg inflation caveat for one elution peak.",
+   "see_also": [
+    "second_direction_report",
+    "using_ranks"
+   ],
+   "issues": []
+  },
+  {
    "name": "Decomposition.second_direction_report",
    "module": "molass.LowRank.Decomposition",
    "kind": "function",

@@ -162,6 +162,126 @@ def _hysteresis(M, E, c, qrows):
     return float(np.mean(out)) if out else float('nan')
 
 
+class _CompositionChangeReport(dict):
+    @property
+    def flag(self):
+        return self['flag']
+
+    def __repr__(self):
+        labels = {True: "composition change suspected", False: "not flagged", None: "inconclusive"}
+        lines = [f"Composition change check (provisional): {labels[self['flag']]}",
+                 f"  frames: {self['frames'][0]}-{self['frames'][1] - 1}"]
+        for label in ('A', 'B'):
+            item = self[label]
+            value = f"{item['value']:.3g} (threshold > {item['threshold']:g})" if item['value'] is not None else item['reason']
+            if label == 'A':
+                value += f"; matched levels {len(item['levels'])}/{len(HYST_LEVELS)}"
+            elif item['q_star'] is not None:
+                if item['q_star'] >= 0.2:
+                    value += f"; q_star {item['q_star']:.3g} 1/A"
+                else:
+                    value += f"; q {item['q_star']:.3g}-{item['q_max']:.2f} 1/A, {item['n_q']} points"
+            lines.append(f"  {label}: {value}")
+        lines.append("  Assumes a correct baseline; baseline errors can cause false flags. "
+                     "Validated only in limited complete-peak simulations, not on real data with known composition.")
+        return "\n".join(lines)
+
+
+def _composition_change_report(qv, M, E, rg1):
+    """A and B of molass-researcher experiment 103 on the 5%-of-peak window."""
+    qv, M, E = (np.asarray(a, dtype=float) for a in (qv, M, E))
+    if qv.ndim != 1 or M.ndim != 2 or E.shape != M.shape or M.shape[0] != qv.size:
+        raise ValueError("qv must be a vector and M and E must be matching q-by-frame matrices")
+    if not np.all(np.isfinite(qv)) or not np.all(np.isfinite(M)) or not np.all(np.isfinite(E)) or np.any(E <= 0):
+        raise ValueError("qv, M and E must be finite and E must be positive")
+    w = _window(qv, M, E, None)
+    fr = w['fr']
+    v1 = w['Vt'][0] * (1 if w['Vt'][0].sum() >= 0 else -1)
+    if not np.isfinite(v1.max()) or v1.max() <= 0:
+        raise ValueError("the first singular vector cannot define the peak concentration")
+    c = np.zeros(M.shape[1])
+    c[fr] = v1 / v1.max()
+    apex = int(np.argmax(c))
+
+    low, mid = qv < 0.05, (qv >= 0.05) & (qv < 0.12)
+    zs, levels = [], []
+    a_reason = None
+    if not low.any() or not mid.any():
+        a_reason = "A unavailable: low-q or mid-q region has no points"
+    else:
+        for level in HYST_LEVELS:
+            rising, falling = _crossing(c, level, True, apex), _crossing(c, level, False, apex)
+            if rising is None or falling is None:
+                continue
+            ratios = []
+            for index, weight in (rising, falling):
+                prof = (1 - weight) * M[:, index] + weight * M[:, index + 1]
+                var = (1 - weight) ** 2 * E[:, index] ** 2 + weight ** 2 * E[:, index + 1] ** 2
+                lo, mi = prof[low].sum(), prof[mid].sum()
+                if lo == 0 or mi == 0:
+                    a_reason = "A unavailable: a low-q or mid-q intensity sum is zero"
+                    break
+                ratio = lo / mi
+                ratios.append((ratio, ratio ** 2 * (var[low].sum() / lo ** 2 + var[mid].sum() / mi ** 2)))
+            if a_reason:
+                break
+            variance = ratios[0][1] + ratios[1][1]
+            if not np.isfinite(variance) or variance <= 0:
+                a_reason = "A unavailable: ratio uncertainty is not positive and finite"
+                break
+            zs.append((ratios[1][0] - ratios[0][0]) / np.sqrt(variance))
+            levels.append(level)
+        if not zs and a_reason is None:
+            a_reason = "A unavailable: no concentration levels are observed on both sides"
+    a = None if a_reason else float(abs(np.mean(zs)))
+    if a is not None and not np.isfinite(a):
+        a, a_reason = None, "A unavailable: non-finite score"
+
+    rg = None if rg1 is None or not np.isfinite(rg1) or rg1 <= 0 else float(rg1)
+    q_star = None if rg is None else max(0.12, 2.9 / rg)
+    b, b_reason, n_q = None, None, 0
+    if q_star is None:
+        b_reason = "B unavailable: rank-1 Rg is not positive and finite"
+    elif q_star >= 0.2:
+        b_reason = "B not applicable: q_star >= 0.2"
+    else:
+        q_indices = np.flatnonzero((qv >= q_star) & (qv < 0.25))
+        n_q = len(q_indices)
+        if not n_q:
+            b_reason = "B unavailable: no q points in its window"
+        else:
+            X = np.stack((c[fr], c[fr] ** 2), axis=1)
+            b_scores = []
+            for i in q_indices:
+                weights = 1.0 / E[i, fr] ** 2
+                try:
+                    cov = np.linalg.inv(X.T @ (X * weights[:, None]))
+                except np.linalg.LinAlgError:
+                    b_reason = "B unavailable: the concentration fit is singular"
+                    break
+                coef = (cov @ (X.T @ (weights * M[i, fr])))[1]
+                if not np.isfinite(coef) or not np.isfinite(cov[1, 1]) or cov[1, 1] <= 0:
+                    b_reason = "B unavailable: the coefficient or its variance is invalid"
+                    break
+                b_scores.append(coef ** 2 / cov[1, 1])
+            if b_reason is None:
+                b = float(np.mean(b_scores))
+                if not np.isfinite(b):
+                    b, b_reason = None, "B unavailable: non-finite score"
+    a_flag = None if a is None else bool(a > 1.0)
+    b_flag = None if b is None else bool(b > 2.5)
+    if a_flag is True or b_flag is True:
+        flag = True
+    elif a is None or (b is None and not (q_star is not None and q_star >= 0.2)):
+        flag = None
+    else:
+        flag = False
+    return _CompositionChangeReport(
+        flag=flag, A=dict(value=a, threshold=1.0, flag=a_flag, levels=levels, reason=a_reason),
+        B=dict(value=b, threshold=2.5, flag=b_flag, q_star=q_star, q_max=0.25, n_q=n_q, reason=b_reason),
+        rg1=rg, frames=(int(fr[0]), int(fr[-1]) + 1))
+
+
 class SecondDirectionReport(dict):
     """The evidence of :func:`second_direction_report` (a ``dict``; the ``repr`` is a short text) and one plain verdict on top of it.
 
