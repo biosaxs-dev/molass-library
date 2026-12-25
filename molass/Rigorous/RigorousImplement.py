@@ -1149,6 +1149,7 @@ def make_rigorous_decomposition_impl(decomposition, rgcurve, analysis_folder=Non
             analysis_folder,
             work_folder=runner.working_folder,
             subprocess_pid=sub_pid,
+            subprocess_returncode=None,
             seed=seed, **_launch_info,
             status="running",
         )

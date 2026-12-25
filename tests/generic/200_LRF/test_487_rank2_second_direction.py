@@ -41,6 +41,8 @@ def test_a_not_c2_verdict_gives_the_finding_and_one_warning(sample4):
     assert len(messages) == 1 and "not_c2" in messages[0] and "against" in messages[0] and "rank2_report" in messages[0]
     finding = next(f for f in decomp.rank2_report()[0]['findings'] if f.code == 'second_direction_not_c2')
     assert finding.values['verdict'] == 'not_c2' and finding.values['snr2'] > 0
+    start, stop = finding.values['window']
+    assert f"frames {start}-{stop - 1}" in messages[0] and "half-maximum" in messages[0]
     assert finding.values['rg_corrected'] == pytest.approx(decomp.get_rgs()[0])
     assert finding.values['rg_rank1'] != pytest.approx(finding.values['rg_corrected'])
     assert str(decomp.rank2_report()).count("second_direction_not_c2") == 1

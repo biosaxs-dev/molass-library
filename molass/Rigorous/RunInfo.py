@@ -161,7 +161,7 @@ class RunInfo:
             return
         try:
             from molass.Rigorous.RunRegistry import update_run_manifest
-            update_run_manifest(af, status='running', work_folder=work_folder)
+            update_run_manifest(af, status='running', work_folder=work_folder, subprocess_returncode=None)
         except Exception:
             pass
 
@@ -323,6 +323,16 @@ class RunInfo:
         self.init_params = best_params
         return self
 
+    def _record_subprocess_result(self, status, returncode, work_folder=None):
+        import warnings
+        from molass.Rigorous.RunRegistry import update_run_manifest
+
+        for folder in dict.fromkeys((work_folder, self.analysis_folder)):
+            if folder is not None and update_run_manifest(
+                folder, status=status, phase="finished", subprocess_returncode=returncode
+            ) is None:
+                warnings.warn(f"Could not update the subprocess result in the run manifest for {folder}", stacklevel=2)
+
     def wait(self, timeout=600, poll_interval=5):
         """Wait for rigorous optimization results to become available.
 
@@ -384,12 +394,7 @@ class RunInfo:
             else:
                 self._subprocess_process.wait()
             rc = self._subprocess_process.returncode
-            try:
-                from molass.Rigorous.RunRegistry import update_run_manifest
-                update_run_manifest(self.work_folder, status="completed", subprocess_returncode=rc)
-                update_run_manifest(self.analysis_folder, status="completed", subprocess_returncode=rc)
-            except Exception:
-                pass
+            self._record_subprocess_result("completed" if rc == 0 else "failed", rc, self.work_folder)
             return True
 
         # For async in-process runs, join the background thread directly.
@@ -1754,15 +1759,11 @@ class RunInfo:
         # live poll() (cheap, already done), persist it now so the next
         # reconnect() from a different process (or the next poll from this
         # one) sees the correct status without needing an explicit wait().
-        if phase in ("completed", "failed") and status not in ("completed", "failed") \
-                and work_folder is not None and analysis_folder is not None:
-            try:
-                from molass.Rigorous.RunRegistry import update_run_manifest
-                update_run_manifest(work_folder, status=phase, subprocess_returncode=rc)
-                update_run_manifest(analysis_folder, status=phase, subprocess_returncode=rc)
-                manifest = dict(manifest or {}, status=phase, subprocess_returncode=rc)
-            except Exception:
-                pass
+        if (phase in ("completed", "failed") and analysis_folder is not None
+                and (work_folder is not None or rc is not None)
+                and (status != phase or (rc is not None and (manifest or {}).get("phase") != "finished"))):
+            self._record_subprocess_result(phase, rc, work_folder)
+            manifest = dict(manifest or {}, status=phase, phase="finished", subprocess_returncode=rc)
 
         # Elapsed time from manifest start_time (UTC ISO).
         elapsed_s = None

@@ -268,7 +268,7 @@ def _second_direction_finding(decomp, window, rg_before=None, rg_after=None):
     snr2 = float(report['snr2'])
     return [Finding(
         code='second_direction_not_c2',
-        text=f"Rg inflation caveat: the second direction of this component's peak does not look like a c^2 term (second_direction_report: '{report.verdict}', SNR2 {snr2:.3g}): "
+        text=f"Rg inflation caveat: the second direction of this component's peak does not look like a c^2 term (half-maximum window, frames {window[0]}-{window[1] - 1}; second_direction_report: '{report.verdict}', SNR2 {snr2:.3g}): "
              f"more likely a second species or a composition change than an interparticle effect.{rg_text}",
         plain=f"Rg inflation caveat. The extra signal around this peak is not clearly an interparticle (c^2) term (verdict '{report.verdict}'): it looks more like a second species, a "
               f"composition change along the peak or the tail of a neighbour, which Ranks = 2 then absorbs into the profile and can raise the Rg.{rg_text}",

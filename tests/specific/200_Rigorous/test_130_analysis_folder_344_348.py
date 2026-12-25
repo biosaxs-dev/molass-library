@@ -131,6 +131,36 @@ def test_refresh_keeps_failed_and_new_runs(tmp_path):
     assert refresh_run_manifest(new)["status"] == "starting"
 
 
+def test_completed_manifest_with_nonzero_returncode_is_a_failure(tmp_path):
+    import molass
+
+    folder = str(tmp_path)
+    _age(_write_job(folder, "000", [-1.4, -1.5]), 7200)
+    write_run_manifest(folder, status="completed", phase="optimizing", subprocess_returncode=1)
+    info = molass.load_analysis(folder, light=True)
+    assert info.manifest["status"] == "failed" and info.manifest["phase"] == "finished"
+    assert "return code 1" in str(info)
+    assert "return code 1" in " ".join(info.diagnose())
+
+
+def test_a_nonzero_returncode_is_visible_even_without_jobs(tmp_path):
+    import molass
+
+    folder = str(tmp_path)
+    write_run_manifest(folder, status="completed", subprocess_returncode=1)
+    info = molass.load_analysis(folder, light=True)
+    assert info.manifest["status"] == "failed"
+    assert "return code 1" in str(info)
+
+
+def test_new_chained_job_can_override_the_previous_failure(tmp_path):
+    folder = str(tmp_path)
+    write_run_manifest(folder, status="completed", subprocess_returncode=1)
+    _set_manifest_time(folder, 3600)
+    _write_job(folder, "000", [-1.4, -1.5])
+    assert refresh_run_manifest(folder)["status"] == "running"
+
+
 def test_refresh_ignores_folders_without_jobs(tmp_path):
     folder = str(tmp_path)
     write_run_manifest(folder, role="work", status="running")

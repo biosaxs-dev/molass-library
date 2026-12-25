@@ -18,12 +18,17 @@ Detect a feature instead of comparing versions: `hasattr(molass, "fork_analysis"
 - **`get_xr_matrices()` also warns about `rank2_adds_bend`, `lowq_upturn` and `components_degenerate`** of a rank-2 component (#476).
 
 ### Added
+- **Opt-in composition change report**: `decomp.composition_change_report()` reports provisional indicators A and B for one component. It does not change automatic warnings or ranks. The combined rule passed the tested complete-peak simulations with a known zero baseline; corrected-data tests produced false alarms, so a real-data result is not proof of composition.
 - **The Rg inflation caveat** (#496): a correction of interparticle effects that works from the frames of an elution peak can take a change in composition under the peak for an interparticle effect and report a wrong, usually too large, Rg. The `second_direction_not_c2` finding and warning now carry the name; `plot_components()` shows the rank-1 Rg beside the rank-2 Rg in the Guinier legend; `AnalysisInfo.diagnose()` reports the finding for rank-2 components; `molass.api.find("Rg inflation")` / `find("Rg too large")` lead to the checks.
 - **`rank2_report()`: does the lowest q follow the concentration** (`c_dependence`, finding `c_dependence_loop`), and the Rg of the peak's frames against concentration (`rg_against_c`) (#476).
 - **Known truth on the geometry of a real data set** (#489): `simulate_ssd(like=, interaction=, xr_error_model="like")`, `Interaction`, `Species.from_curve`, `truth_curves`, `Decomposition.with_ccurves`, `TabulatedCurve`, `ErrorModel.calibrate_scale`.
 - **A ghost component of a rigorous result is flagged** (implausible Rg or an apex at the data edge): `AnalysisInfo.diagnose()`, `decomp.diagnostics()`, and area shares in `print(info)` (#494).
 - **`rigorous_bound_report()`** names the parameters of SDM, LKM and GRM and takes `min_violation=` (#478).
 - **`version_info()` names the BLAS CPU kernel**, the cause of results that differ between machines (#386).
+
+### Fixed
+- A nonzero optimizer subprocess return code is recorded as `failed`, not `completed`, and appears in analysis diagnostics (#493). A stop is not yet distinguished reliably from a failure; the requested job count is not yet recorded.
+- Second-direction reports and rank-2 warnings identify their different frame windows; either verdict can miss a composition change or misread an interaction (#497). Thresholds and default windows are unchanged.
 
 ## 1.5.0 (2026-12-22)
 

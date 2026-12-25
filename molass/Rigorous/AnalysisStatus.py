@@ -241,6 +241,9 @@ class AnalysisStatus:
         """
         import numpy as np
         findings = self.changed_defaults()
+        rc = (self.manifest or {}).get("subprocess_returncode")
+        if rc is not None and rc != 0 and not self.is_active:
+            findings.append(f"optimizer subprocess ended with return code {rc}; the run may be incomplete")
         if not self.jobs:
             return findings
         fv, start = self.fv, self.start_fv

@@ -183,7 +183,16 @@ def read_manifest(folder, refresh=False):
         return None
     try:
         with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
+            manifest = json.load(f)
+        if (refresh and manifest.get("status") == "completed"
+                and manifest.get("subprocess_returncode") not in (None, 0)):
+            updated = update_run_manifest(folder, status="failed", phase="finished")
+            if updated is None:
+                import warnings
+                warnings.warn(f"Could not update the run manifest for {folder}", stacklevel=2)
+                return dict(manifest, status="failed", phase="finished")
+            return updated
+        return manifest
     except (OSError, json.JSONDecodeError):
         return None
 
@@ -325,7 +334,13 @@ def refresh_run_manifest(folder, stale_after_s=STALE_AFTER_S):
             chained = (last_callback is not None
                        and last_callback > _manifest_stamp(manifest) + FINAL_STATUS_MARGIN_S
                        and time.time() - last_callback < stale_after_s)
-            new_status, source = ("running", "job_files") if chained else (status, "stored")
+            if chained:
+                new_status, source = "running", "job_files"
+                changes["subprocess_returncode"] = None
+            elif status == "completed" and manifest.get("subprocess_returncode") not in (None, 0):
+                new_status, source = "failed", "stored"
+            else:
+                new_status, source = status, "stored"
         else:
             recent = last_activity is not None and time.time() - last_activity < stale_after_s
             error = None if (sub_pid is not None and _pid_alive(sub_pid)) else subprocess_error(folder)

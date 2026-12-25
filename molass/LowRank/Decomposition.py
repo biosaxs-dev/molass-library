@@ -1695,7 +1695,7 @@ class Decomposition(DidYouMeanMixin):
         Both an interparticle effect and two overlapping species give a rank-2 matrix, so SRR, SCD and SNR2 cannot tell them apart; this report reads the structure inside the
         2-dimensional subspace: SNR2 (the gate), a baseline-direction flag, and four time-side indicators (closure, CEF, parity, hysteresis) with provisional reference ranges
         from simulations. It shows the evidence and one plain verdict on top (``report.verdict``: ``'none'``, ``'baseline'``, ``'c2'``, ``'unclear'``, ``'not_c2'``; ``report.headline`` and ``report.meaning`` are its wording, molass-library#424); see :mod:`molass.LowRank.SecondDirection` for the definitions and the limits (a monomer-dimer equilibrium reads like an
-        interparticle effect; validated on simulations and one real data set).
+        interparticle effect; simulations show that verdicts depend on the frame window and can miss composition changes or flag pure interaction).
 
         Parameters
         ----------
@@ -1737,6 +1737,10 @@ class Decomposition(DidYouMeanMixin):
         if frames is None and self.num_components > 1:
             raise ValueError(f"the decomposition has {self.num_components} components: give frames=(start, stop) of one component's peak")
         report = second_direction_report(xr.qv, xr.M, xr.E, frames=frames, q_max=Q_HI if q_max is None else q_max, q_min=q_min)
+        report['notes'].append(
+            "the rank-2 warning uses the component's half-maximum window; a report on a different window may disagree. "
+            "The absence of a warning does not rule out a composition change (molass-library#497)"
+        )
         try:
             trunc, n_frames = xr.peak_truncation(), xr.M.shape[1]
             start, stop = report['window']['frames']

@@ -19,10 +19,11 @@
 
     The report shows the evidence and, on top of it, one plain verdict (:func:`second_direction_verdict`, molass-library#424): ``'none'`` (no second direction above the noise: no evidence
     either way, not "no effect"), ``'baseline'`` (a baseline-like direction: undetermined), ``'c2'`` (consistent with a pure c^2 term), ``'unclear'`` or ``'not_c2'``. The verdict uses SNR2, the
-    baseline flag, CEF and closure; its thresholds come from simulated truths (molass-researcher experiment 68: a c^2 truth is read ``'c2'`` in 97-100 % of the runs with SNR2 above the gate and never
-    ``'not_c2'``; species and drift are never read ``'c2'``) and it is not validated on real data with a known answer. The reference ranges are simulated values (experiment 67, stage A, noise x1.0, 20 draws per truth, runs with SNR2 > 3; hard-sphere and soft
+    baseline flag, CEF and closure; its thresholds come from simulated truths (molass-researcher experiment 68: in those cases a c^2 truth was read ``'c2'`` in 97-100 % of runs with SNR2 above the gate,
+    and no c^2 truth was read ``'not_c2'``). Later simulated c^2 cases did read ``'not_c2'``, and shifted species were often missed, depending on the frame window (experiment 102, molass-library#497).
+    The verdict is not validated on real data with a known answer. The reference ranges are simulated values (experiment 67, stage A, noise x1.0, 20 draws per truth, runs with SNR2 > 3; hard-sphere and soft
     interparticle truths, species with a shift, species with a width change, composition drift) and are **provisional**: they are for orientation, not thresholds, and they were
-    obtained at SNR2 of 8 and more. Validated on simulations and one real data set (SAMPLE3). **Not covered**: a monomer-dimer equilibrium has the same c^2 time structure
+    obtained at SNR2 of 8 and more. SAMPLE3 is a real-data example, not a known-truth validation. **Not covered**: a monomer-dimer equilibrium has the same c^2 time structure
     and reads like an interparticle effect on the time side (the verdict says ``'c2'``: an interparticle effect *or an association*); the q side (where in q the extra signal sits) is left out because it was not robust to the region edges
     (molass-researcher#15).
 """

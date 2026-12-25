@@ -98,6 +98,8 @@ def test_the_decomposition_method_and_the_argument_errors():
     d = simulate_tiny().trimmed_copy().corrected_copy().quick_decomposition(num_components=1, proportions=[1])
     r = d.second_direction_report()
     assert set(r) >= {'snr2', 'readable', 'baseline', 'time_side', 'reference', 'window', 'notes'} and "second direction report" in repr(r)
+    assert "half-maximum" in repr(r) and "may disagree" in repr(r)
+    assert "absence of a warning" in repr(r)
     with pytest.raises(ValueError, match="stated error"):
         second_direction_report(QV, *(_clean()[0], None))
     with pytest.raises(ValueError, match="too small"):
